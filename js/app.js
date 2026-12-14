@@ -620,9 +620,10 @@
     }
     if (!getUser()) store.set(KEYS.user, u);
     const text = buildOrderText(u);
+    // בסל הלקוח סופר מארזים; למערכת נשלחים ק״ג (מארזים × משקל מארז), כי זו היחידה בחשבשבת
     const items = state.cart
-      .map(i => ({ pid: (byName.get(i.name) || {}).pid, qty: i.qty }))
-      .filter(i => i.pid);
+      .map(i => { const p = byName.get(i.name) || {}; return { pid: p.pid, qty: Math.round(i.qty * (p.kg || 0) * 100) / 100 }; })
+      .filter(i => i.pid && i.qty > 0);
     if (type === "direct") {
       // לקוח מוכר: ההזמנה נשלחת רק למערכת. וואטסאפ מוצע רק אם משהו נכשל
       const waUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;

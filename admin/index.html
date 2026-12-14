@@ -180,7 +180,7 @@
         </div>
         <div class="table-wrap">
           <table class="orders approved-table">
-            <thead><tr><th>#</th><th>לקוח</th><th>אספקה</th><th>מוצרים</th><th>מארזים</th><th>אישור</th><th></th></tr></thead>
+            <thead><tr><th>#</th><th>לקוח</th><th>אספקה</th><th>מוצרים</th><th>ק״ג</th><th>אישור</th><th></th></tr></thead>
             <tbody id="approvedBody"></tbody>
           </table>
         </div>
@@ -195,7 +195,7 @@
         </div>
         <div class="table-wrap">
           <table class="orders approved-table later-table">
-            <thead><tr><th>#</th><th>לקוח</th><th>אספקה</th><th>מוצרים</th><th>מארזים</th><th>אישור</th><th></th></tr></thead>
+            <thead><tr><th>#</th><th>לקוח</th><th>אספקה</th><th>מוצרים</th><th>ק״ג</th><th>אישור</th><th></th></tr></thead>
             <tbody id="laterBody"></tbody>
           </table>
         </div>
@@ -280,7 +280,7 @@
         <aside class="side">
           <section class="panel">
             <h2>רשימת ליקוט</h2>
-            <p class="muted small">סה״כ מארזים מכל מוצר, בלי הזמנות שבוטלו</p>
+            <p class="muted small">סה״כ ק״ג מכל מוצר, בלי הזמנות שבוטלו</p>
             <table class="mini"><tbody id="pickBody"></tbody></table>
           </section>
           <section class="panel">
@@ -351,7 +351,7 @@
         <h2>סה״כ לקילוף <span class="muted small">כמו שמנהל הייצור רואה בטאבלט</span></h2>
         <div class="table-wrap">
           <table class="orders peel-table">
-            <thead><tr><th>מוצר</th><th>מארזים</th><th>ק״ג</th><th>חולק להזמנות</th><th>קולף</th></tr></thead>
+            <thead><tr><th>מוצר</th><th>שקיות</th><th>ק״ג</th><th>חולק להזמנות</th><th>קולף</th></tr></thead>
             <tbody id="prodPeel"></tbody>
           </table>
         </div>
@@ -376,7 +376,7 @@
           <div class="vbars-x" id="chartByDayX" aria-hidden="true"></div>
         </section>
         <section class="panel chart-panel">
-          <div class="chart-head"><h2>מוצרים מובילים</h2><span class="muted small">מארזים</span></div>
+          <div class="chart-head"><h2>מוצרים מובילים</h2><span class="muted small">ק״ג</span></div>
           <div class="hbars" id="chartTop"></div>
         </section>
         <section class="panel chart-panel">
@@ -557,13 +557,13 @@
       <div><label for="oNotes">הערות</label><input id="oNotes" placeholder="הערות להזמנה"></div>
     </div>
     <table class="order-lines">
-      <thead><tr><th>מוצר</th><th>כמות (מארזים)</th><th>מחיר ליחידה</th><th>סה״כ</th><th></th></tr></thead>
+      <thead><tr><th>מוצר</th><th>כמות (ק״ג)</th><th>מחיר לק״ג</th><th>סה״כ</th><th></th></tr></thead>
       <tbody id="oLines"></tbody>
     </table>
     <div class="order-add">
       <label class="oa-prod">מוצר<input id="oAddProduct" list="oProdList" placeholder="הקלידו שם מוצר…" autocomplete="off"></label>
       <datalist id="oProdList"></datalist>
-      <label class="oa-qty">כמות<input id="oAddQty" type="number" min="1" max="1000" step="1" value="1" inputmode="numeric"></label>
+      <label class="oa-qty">ק״ג<input id="oAddQty" type="number" min="0.1" max="20000" step="any" value="10" inputmode="decimal"></label>
       <button type="button" class="btn btn-primary btn-sm" id="oAddBtn">+ הוספה</button>
     </div>
     <p class="muted small oa-hint">מקלידים מוצר, כמות ו-Enter. אפשר להוסיף מוצר שכבר ברשימה, והכמות תתווסף.</p>

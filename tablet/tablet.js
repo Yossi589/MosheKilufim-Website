@@ -4,7 +4,7 @@
    1. הזמנות להכנה  - מסמנים כל מוצר שהוכן (צ'קבוקס, נשמר בשרת: set_line_prepared). כשהכול מסומן, OK נצבע בירוק
                         -> mark_prepared(order_id), עם כמה שניות לביטול
    3. הוכנו          - לשונית נפרדת: production_done() עם תאריך ושעת ההכנה
-   + סה"כ לקילוף     - לשונית: כמה מארזים וכמה ק"ג מכל מוצר בכל ההזמנות, ולמי זה מתחלק
+   + סה"כ לקילוף     - לשונית: כמה ק"ג (וכמה שקיות) מכל מוצר בכל ההזמנות, ולמי זה מתחלק
    - כניסה עם משתמש מנהל הייצור (production_staff) או מנהל
    - בלי מחירים ובלי טלפונים
    - עדכון בזמן אמת: ערוץ production, ורענון גיבוי כל 30 שניות
@@ -25,7 +25,7 @@
   // תמונות ומשקלים: מגיעים מהשרת (טבלת product, בתוך items של production_queue).
   // js/products.js משמש רק גיבוי אם השרת עוד לא החזיר ערך.
   const IMG = new Map((window.MK_PRODUCTS || []).map(p => [p.name, p.image]));
-  // משקל מארז בק"ג: מהקטלוג (kg), ואם אין - מתוך תיאור היחידה ("מארז 10 ק״ג")
+  // משקל שקית בק"ג: מהקטלוג (kg), ואם אין - מתוך תיאור היחידה ("מארז 10 ק״ג"). רק להמרה לשקיות לתצוגה
   const KG = new Map((window.MK_PRODUCTS || []).map(p => [p.name, Number(p.kg) || 0]));
   const kgPerPack = (name, unit) => KG.get(name) || Number((String(unit || "").match(/(\d+(?:\.\d+)?)\s*ק/) || [])[1]) || 0;
   const learnCatalog = orders => orders.forEach(o => (o.items || []).forEach(i => {
@@ -33,6 +33,9 @@
     if (i.image) IMG.set(i.product, i.image);
   }));
   const kgFmt = n => new Intl.NumberFormat("he-IL", { maximumFractionDigits: 1 }).format(n);
+  // הכמות בהזמנה היא בק"ג (מיגרציה 34). שקיות = ק"ג ÷ משקל שקית, רק לתצוגה
+  const bagsOf = (name, unit, kg) => { const per = kgPerPack(name, unit); return per ? kg / per : 0; };
+  const bagsNote = (name, unit, kg) => { const b = bagsOf(name, unit, kg); return b && Math.abs(b - Math.round(b)) < 0.001 ? `${num(Math.round(b))} שקיות` : ""; };
   const thumb = name => IMG.has(name)
     ? `<img class="ph" src="../img/thumbs/${esc(IMG.get(name))}" alt="" width="56" height="56" loading="lazy">`
     : `<span class="ph"></span>`;
@@ -190,7 +193,7 @@
   /* שלב 1: הזמנה חדשה */
   function newTicket(o, freshIds) {
     const isNew = freshIds.has(o.order_id) || (o.approved_at && Date.now() - new Date(o.approved_at) < NEW_MS);
-    const items = (o.items || []).map(i => `<li><span class="q">${num(i.quantity)}</span>${thumb(i.product)}<span class="p">${esc(i.product)}</span><span class="u">${esc(i.unit || "")}</span></li>`).join("");
+    const items = (o.items || []).map(i => `<li><span class="q">${kgFmt(Number(i.quantity))} ק״ג</span>${thumb(i.product)}<span class="p">${esc(i.product)}</span><span class="u">${esc(bagsNote(i.product, i.unit, Number(i.quantity)))}</span></li>`).join("");
     const busy = state.starting.has(o.order_id);
     return `<article class="ticket t-new${o.standing ? " is-standing" : ""}${isNew ? " is-new" : ""}${due(o.delivery_date).urgent ? " is-urgent" : ""}" data-id="${o.order_id}">
       ${header(o, `<span class="muted">אושרה ${esc(ago(o.approved_at))}</span>`)}
@@ -216,7 +219,7 @@
         <span class="box" aria-hidden="true">${t ? "✓" : ""}</span>
         ${thumb(i.product)}
         <span class="p">${esc(i.product)}${wait ? `<small class="wait-tag">עוד לא קולף</small>` : ""}</span>
-        <span class="qty">${num(i.quantity)} <small>${esc(i.unit || "")}</small></span>
+        <span class="qty">${kgFmt(Number(i.quantity))} ק״ג <small>${esc(bagsNote(i.product, i.unit, Number(i.quantity)))}</small></span>
       </li>`;
     }).join("");
     return `<article class="ticket t-prod${o.standing ? " is-standing" : ""}${all ? " all-ticked" : ""}${u ? " is-undo" : ""}" data-id="${o.order_id}">
@@ -246,7 +249,7 @@
       const key = o.order_id + ":" + i.product_id;
       if (i.peel === false) { ok[key] = true; return; }          // מהמלאי (שום, סלק בוואקום): תמיד מוכן לאריזה
       if (peeled[i.product_id] == null) { ok[key] = false; return; }
-      const kg = Number(i.quantity) * kgPerPack(i.product, i.unit);
+      const kg = Number(i.quantity);
       used[i.product_id] = (used[i.product_id] || 0) + kg;
       ok[key] = used[i.product_id] <= peeled[i.product_id] + 0.001;
     }));
@@ -269,14 +272,14 @@
     state.orders.forEach(o => (o.items || []).forEach(i => {
       const k = i.product;
       if (i.peel === false) {   // מהמלאי: לא נכנס לסה"כ לקילוף
-        const r = stock.get(k) || { name: k, unit: i.unit, packs: 0 };
-        r.packs += Number(i.quantity); stock.set(k, r); return;
+        const r = stock.get(k) || { name: k, unit: i.unit, kg: 0 };
+        r.kg += Number(i.quantity); stock.set(k, r); return;
       }
       const r = map.get(k) || { name: k, pid: i.product_id, unit: i.unit, packs: 0, kg: 0, splitKg: 0, orders: [] };
-      const q = Number(i.quantity), kg = q * kgPerPack(k, i.unit);
+      const kg = Number(i.quantity), q = bagsOf(k, i.unit, kg);
       const split = isTicked(o.order_id, k);
       r.packs += q; r.kg += kg; if (split) r.splitKg += kg;
-      r.orders.push({ id: o.order_id, customer: o.customer_name, q, split });
+      r.orders.push({ id: o.order_id, customer: o.customer_name, q, kg, split });
       map.set(k, r);
     }));
     const peeled = peeledMap();
@@ -285,12 +288,12 @@
     const rows = [...map.values()].sort((a, b) => (isPeeled(a) - isPeeled(b)) || (b.kg - a.kg));
     const totKg = rows.reduce((s, r) => s + r.kg, 0), totPacks = rows.reduce((s, r) => s + r.packs, 0);
     $("#cntPeel").textContent = rows.length;
-    const st = [...stock.values()].sort((a, b) => b.packs - a.packs);
+    const st = [...stock.values()].sort((a, b) => b.kg - a.kg);
     $("#stockBox").hidden = !st.length;
-    $("#stockList").innerHTML = st.map(r => `<li>${thumb(r.name)}<span>${esc(r.name)}</span><b>${num(r.packs)} מארזים</b></li>`).join("");
+    $("#stockList").innerHTML = st.map(r => `<li>${thumb(r.name)}<span>${esc(r.name)}</span><b>${kgFmt(r.kg)} ק״ג</b></li>`).join("");
     $("#emptyPeel").hidden = rows.length > 0;
     $("#peelSub").textContent = `${state.orders.length} הזמנות · ${rows.length} מוצרים · ממוין מהכמות הגדולה לקטנה`;
-    $("#peelTotal").innerHTML = rows.length ? `<strong>${kgFmt(totKg)}</strong><span>ק״ג בסך הכול · ${num(totPacks)} מארזים</span>` : "";
+    $("#peelTotal").innerHTML = rows.length ? `<strong>${kgFmt(totKg)}</strong><span>ק״ג בסך הכול · ${kgFmt(totPacks)} שקיות</span>` : "";
     const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", hourCycle: "h23" }).format(new Date()));
     $("#peelCutoff").textContent = h < 12
       ? "הזמנות למחר נכנסות עד 12:00, אז הכמויות עוד יכולות לגדול. הרשימה מתעדכנת לבד."
@@ -304,14 +307,14 @@
       return `<article class="peel-card${done ? " is-peeled" : pct === 100 ? " is-done" : ""}" data-name="${esc(r.name)}" data-pid="${r.pid}" data-kg="${r.kg}">
         <div class="peel-top">
           ${thumb(r.name).replace('width="56" height="56"', 'width="84" height="84"')}
-          <div class="peel-name"><strong>${esc(r.name)}</strong><span>${num(r.packs)} מארזים${per ? ` × ${kgFmt(per)} ק״ג` : ""}</span></div>
+          <div class="peel-name"><strong>${esc(r.name)}</strong><span>${per ? `${kgFmt(r.packs)} שקיות × ${kgFmt(per)} ק״ג` : ""}</span></div>
           ${added > 0
             ? `<div class="peel-kg is-extra"><strong>${kgFmt(added)}</strong><span>ק״ג עוד לקלף</span></div>`
-            : `<div class="peel-kg"><strong>${per ? kgFmt(r.kg) : "?"}</strong><span>ק״ג</span></div>`}
+            : `<div class="peel-kg"><strong>${kgFmt(r.kg)}</strong><span>ק״ג</span></div>`}
         </div>
         <div class="peel-bar" title="כמה כבר חולק להזמנות"><span style="width:${pct}%"></span></div>
         <p class="peel-split">חולק להזמנות: ${kgFmt(r.splitKg)} מתוך ${kgFmt(r.kg)} ק״ג</p>
-        <ul class="peel-orders">${r.orders.map(x => `<li class="${x.split ? "split" : ""}"><span>${x.split ? "✓ " : ""}${esc(x.customer)} <small>#${x.id}</small></span><b>${num(x.q)} מארזים · ${kgFmt(x.q * per)} ק״ג</b></li>`).join("")}</ul>
+        <ul class="peel-orders">${r.orders.map(x => `<li class="${x.split ? "split" : ""}"><span>${x.split ? "✓ " : ""}${esc(x.customer)} <small>#${x.id}</small></span><b>${kgFmt(x.kg)} ק״ג${per ? ` · ${kgFmt(x.q)} שקיות` : ""}</b></li>`).join("")}</ul>
         ${added > 0 ? `<p class="peel-added">כבר קולפו ${kgFmt(peeled[r.pid])} ק״ג. נוספו ${kgFmt(added)} ק״ג בהזמנה חדשה, מקלפים רק אותם (סה״כ ${kgFmt(r.kg)} ק״ג)</p>` : ""}
         ${done
           ? `<div class="peel-donebar"><span class="peel-done-label">✓ בוצע</span><button type="button" class="peel-undo" data-unpeel>החזרה</button></div>`
@@ -324,7 +327,7 @@
   function renderDone() {
     $("#emptyDone").hidden = state.done.length > 0;
     $("#doneList").innerHTML = state.done.map(o => {
-      const items = (o.items || []).map(i => `${esc(i.product)} × ${num(i.quantity)}`).join(" · ");
+      const items = (o.items || []).map(i => `${esc(i.product)} ${kgFmt(Number(i.quantity))} ק״ג`).join(" · ");
       return `<article class="done-row">
         <div class="done-time"><strong>${esc(when(o.prepared_at))}</strong>${o.started_at ? `<span>התחילו ${esc(new Date(o.started_at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }))}</span>` : ""}</div>
         <div class="done-main"><strong>${esc(o.customer_name)}</strong><span class="muted">הזמנה ${o.order_id}${o.delivery_date ? ` · ${esc(due(o.delivery_date).text)}` : ""}</span><p>${items}</p></div>

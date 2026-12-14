@@ -260,8 +260,9 @@
   }
   function setBadge(sel, n) { const b = $(sel); b.hidden = !n; b.textContent = n; }
 
-  const orderTotalPacks = o => (o.order_lines || []).reduce((s, l) => s + Number(l.quantity), 0);
-  const itemsText = lines => (lines || []).map(l => `${esc(l.product?.name)} × ${num(l.quantity)}`).join("<br>");
+  // הכמות בהזמנה היא בק״ג (מיגרציה 34) — כך היא נשלחת לחשבשבת
+  const orderTotalKg = o => (o.order_lines || []).reduce((s, l) => s + Number(l.quantity), 0);
+  const itemsText = lines => (lines || []).map(l => `${esc(l.product?.name)} · ${num(l.quantity)} ק״ג`).join("<br>");
   const sourceTag = s => s ? `<span class="tag">${esc(s)}</span>` : "";
 
   /* ==========================================================
@@ -298,7 +299,7 @@
         <h3 class="tk-who">${esc(c.name)}</h3>
         <p class="tk-sub">${esc(c.adress || "")} · ${esc(o.source || "")} · <bdi>${esc(c.phone_number || "")}</bdi></p>
         <p class="tk-due">אספקה: ${o.delivery_date ? esc(fmtDate(o.delivery_date)) : "לא צוין"}</p>
-        <ul class="tk-items">${(o.order_lines || []).map(l => `<li><b>${num(l.quantity)}×</b><span>${esc(l.product?.name)}</span></li>`).join("")}</ul>
+        <ul class="tk-items">${(o.order_lines || []).map(l => `<li><b>${num(l.quantity)} ק״ג</b><span>${esc(l.product?.name)}</span></li>`).join("")}</ul>
         ${o.notes ? `<p class="tk-note">${esc(o.notes)}</p>` : ""}
         ${o.needs_review ? `<p class="tk-review"><b>⚠ לבדיקה:</b> ${esc(o.review_reason || "הבוט לא בטוח")}</p>` : ""}
         ${o.source_text ? `<details class="tk-src"><summary>מה הלקוח כתב (${esc(o.source)})</summary><p>${esc(o.source_text)}</p></details>` : ""}
@@ -338,13 +339,13 @@
 
     const row = (o, cls) => {
       const st = isStanding(o);
-      const items = (o.order_lines || []).map(l => `${esc(l.product?.name)} <b>×${num(l.quantity)}</b>`).join(" · ");
+      const items = (o.order_lines || []).map(l => `${esc(l.product?.name)} <b>${num(l.quantity)} ק״ג</b>`).join(" · ");
       return `<tr data-id="${o.order_id}" class="${cls}${st ? " is-standing" : " is-regular"}">
         <td class="num">${o.order_id}</td>
         <td class="cust"><strong>${esc(o.customers?.name)}</strong>${st ? ` <span class="tag tag-standing">הזמנה קבועה</span>` : sourceTag(o.source)}${o.notes ? `<br><small class="muted">${esc(o.notes)}</small>` : ""}</td>
         <td>${o.delivery_date ? esc(fmtDate(o.delivery_date)) : "לא צוין"}</td>
         <td class="items-cell">${items}</td>
-        <td class="num">${num(orderTotalPacks(o))}</td>
+        <td class="num">${num(orderTotalKg(o))}</td>
         <td>${st ? `<span class="muted small">אוטומטית</span>` : o.approved_at ? `<span class="stamp-mark">אושר ${esc(hm(o.approved_at))}</span>` : ""}</td>
         <td><div class="row-btns">
           <button type="button" class="btn btn-sm" data-edit-order="${o.order_id}">עריכה</button>
@@ -455,7 +456,7 @@
         </div>
         <h3 class="tk-who">${esc(r.business || r.name)}</h3>
         <p class="tk-sub">${esc(r.name)} · <a href="tel:${esc(r.phone)}"><bdi>${esc(r.phone)}</bdi></a>${r.city ? ` · ${esc(r.city)}` : ""}</p>
-        ${Array.isArray(r.items) && r.items.length ? `<ul class="tk-items">${r.items.map(it => `<li><b>${num(it.qty)}×</b><span>${esc(state.products.get(Number(it.pid)) || "מוצר " + it.pid)}</span></li>`).join("")}</ul>` : `<p class="tk-sub" style="margin-top:10px">רישום בלבד, בלי הזמנה</p>`}
+        ${Array.isArray(r.items) && r.items.length ? `<ul class="tk-items">${r.items.map(it => `<li><b>${num(it.qty)} ק״ג</b><span>${esc(state.products.get(Number(it.pid)) || "מוצר " + it.pid)}</span></li>`).join("")}</ul>` : `<p class="tk-sub" style="margin-top:10px">רישום בלבד, בלי הזמנה</p>`}
         ${r.notes ? `<p class="tk-note">${esc(r.notes)}</p>` : ""}
         <footer>
           <button type="button" class="btn-stamp" data-open="${r.request_id}">אשר ופתח לקוח</button>
@@ -464,7 +465,7 @@
         </footer>
       </article>`).join("");
   }
-  const requestItems = items => items.map(i => `${esc(state.products.get(Number(i.pid)) || "מוצר " + i.pid)} × ${num(i.qty)}`).join("<br>");
+  const requestItems = items => items.map(i => `${esc(state.products.get(Number(i.pid)) || "מוצר " + i.pid)} · ${num(i.qty)} ק״ג`).join("<br>");
 
   $("#requestsList").addEventListener("click", async e => {
     const o = e.target.closest("[data-open]"), d = e.target.closest("[data-dismiss]");
@@ -774,7 +775,7 @@
     if (error) { toast("שגיאה בטעינת הגרפים: " + error.message, true); return; }
     $("#statRange").textContent = `${fmtShort(data.from)} – ${fmtShort(data.to)}`;
     renderByDay(data.by_day || []);
-    renderHBars("#chartTop", (data.top_products || []).map(r => ({ label: r.name, value: Number(r.qty) })), "מארזים");
+    renderHBars("#chartTop", (data.top_products || []).map(r => ({ label: r.name, value: Number(r.qty) })), "ק״ג");
     const totalSrc = (data.by_source || []).reduce((s, r) => s + Number(r.orders), 0) || 1;
     renderHBars("#chartSource", (data.by_source || []).map(r => ({ label: r.source, value: Number(r.orders), pct: Math.round(100 * r.orders / totalSrc) })), "הזמנות");
   }
@@ -1021,7 +1022,7 @@
     orders.forEach(o => (o.order_lines || []).forEach(l => lines.push({
       "מס׳ הזמנה שלנו (אסמכתא 2)": o.order_id, "מפתח לקוח": custKey(o.customers), "שם לקוח": o.customers?.name || "",
       "תאריך אספקה": o.delivery_date ? ddmmyyyy(o.delivery_date) : "",
-      "מפתח פריט": itemKey(l.product), "שם פריט": l.product?.name || "", "יחידה": l.product?.unit || "",
+      "מפתח פריט": itemKey(l.product), "שם פריט": l.product?.name || "", "יחידה": "ק״ג",
       "כמות": Number(l.quantity)
     })));
     const help = [
@@ -1355,8 +1356,8 @@
     orders.forEach(o => (o.items || []).forEach(i => {
       if (i.peel === false) return;   // מהמלאי (שום, סלק בוואקום): לא בקילוף
       const r = map.get(i.product) || { name: i.product, pid: i.product_id, unit: i.unit, packs: 0, kg: 0, split: 0 };
-      const kg = Number(i.quantity) * kgPer(i.product, i.unit);
-      r.packs += Number(i.quantity); r.kg += kg; if (o.started_at && i.prepared) r.split += kg;
+      const kg = Number(i.quantity), per = kgPer(i.product, i.unit);
+      r.packs += per ? kg / per : 0; r.kg += kg; if (o.started_at && i.prepared) r.split += kg;
       map.set(i.product, r);
     }));
     const peeled = new Map(peel.map(p => [Number(p.product_id), p]));
@@ -1374,7 +1375,7 @@
     $("#prodNew").innerHTML = fresh.map(o => `<article class="prod-card">
         <header><strong>${esc(o.customer_name)}${stTag(o)}</strong><span class="muted">#${o.order_id}</span></header>
         <div class="meta">אושרה ${esc(ago(o.approved_at))} · ${due(o)}</div>
-        <ul>${(o.items || []).map(i => `<li><span>${esc(i.product)}</span><b>${num(i.quantity)}</b></li>`).join("")}</ul>
+        <ul>${(o.items || []).map(i => `<li><span>${esc(i.product)}</span><b>${num(i.quantity)} ק״ג</b></li>`).join("")}</ul>
         <div class="acts">${editBtn(o.order_id)}</div>
       </article>`).join("") || `<p class="prod-empty">אין</p>`;
     $("#prodProd").innerHTML = prod.map(o => {
@@ -1383,7 +1384,7 @@
         <header><strong>${esc(o.customer_name)}${stTag(o)}</strong><span class="muted">#${o.order_id}</span></header>
         <div class="meta">התחילו ב-${esc(hm(o.started_at))} · ${due(o)} · ${n}/${items.length} מוצרים מוכנים</div>
         <div class="prod-bar"><span style="width:${items.length ? Math.round(100 * n / items.length) : 0}%"></span></div>
-        <ul>${items.map(i => `<li class="${i.prepared ? "ok" : ""}"><span>${esc(i.product)}</span><b>${num(i.quantity)}</b></li>`).join("")}</ul>
+        <ul>${items.map(i => `<li class="${i.prepared ? "ok" : ""}"><span>${esc(i.product)}</span><b>${num(i.quantity)} ק״ג</b></li>`).join("")}</ul>
         <div class="acts">${editBtn(o.order_id)}</div>
       </article>`;
     }).join("") || `<p class="prod-empty">אין</p>`;
@@ -1541,7 +1542,7 @@
     const e = state.edit; if (!e) return;
     $("#oLines").innerHTML = e.lines.map((l, i) => `<tr class="${l.isNew ? "is-new" : ""}" data-i="${i}">
       <td><strong>${esc(l.name)}</strong><br><small class="muted">${esc(l.unit || "")}</small></td>
-      <td><input type="number" min="1" max="1000" step="1" value="${l.qty}" data-qty="${i}" aria-label="כמות ${esc(l.name)}"></td>
+      <td><input type="number" min="0.1" max="20000" step="any" value="${l.qty}" data-qty="${i}" inputmode="decimal" aria-label="כמות בק״ג ${esc(l.name)}"></td>
       <td class="num">${l.isNew ? (e.mode === "standing" ? "לפי מחירון" : "יחושב בשמירה") : money(l.price)}</td>
       <td class="num">${l.isNew ? "—" : money(l.price * l.qty)}</td>
       <td><button type="button" class="rm" data-rm="${i}" aria-label="הסרת ${esc(l.name)}">✕</button></td>
@@ -1583,12 +1584,12 @@
     const e = state.edit; if (!e) return;
     const p = findProduct($("#oAddProduct").value);
     if (!p) { $("#orderError").textContent = $("#oAddProduct").value.trim() ? "לא נמצא מוצר כזה. בחרו מהרשימה שנפתחת בהקלדה" : "הקלידו שם מוצר"; $("#oAddProduct").focus(); return; }
-    const qty = Math.round(Number($("#oAddQty").value));
-    if (!(qty >= 1 && qty <= 1000)) { $("#orderError").textContent = "כמות בין 1 ל-1000"; $("#oAddQty").focus(); return; }
+    const qty = Math.round(Number($("#oAddQty").value) * 100) / 100;
+    if (!(qty > 0 && qty <= 20000)) { $("#orderError").textContent = "כמות בק״ג, עד 20,000"; $("#oAddQty").focus(); return; }
     const ex = e.lines.find(l => l.pid === p.product_id);
-    if (ex) ex.qty = Math.min(1000, ex.qty + qty);
+    if (ex) ex.qty = Math.min(20000, ex.qty + qty);
     else e.lines.push({ pid: p.product_id, name: p.name, unit: p.unit, qty, orig: 0, price: Number(p.base_price) || 0, isNew: true });
-    $("#oAddProduct").value = ""; $("#oAddQty").value = 1;
+    $("#oAddProduct").value = ""; $("#oAddQty").value = 10;
     renderEditor();
     $("#oAddProduct").focus();
   }
@@ -1607,7 +1608,7 @@
     const e = state.edit; if (!e) return;
     const items = e.lines.map(l => ({ pid: l.pid, qty: l.qty }));
     if (!items.length) { $("#orderError").textContent = "צריך לפחות מוצר אחד"; return; }
-    if (items.some(i => !(i.qty >= 1 && i.qty <= 1000))) { $("#orderError").textContent = "כמות צריכה להיות בין 1 ל-1000"; return; }
+    if (items.some(i => !(i.qty > 0 && i.qty <= 20000))) { $("#orderError").textContent = "כמות בק״ג צריכה להיות בין 0 ל-20,000"; return; }
     if (e.mode === "standing" && !$$("#oWeekdays input:checked").length) { $("#orderError").textContent = "בחרו לפחות יום אספקה אחד"; return; }
     if (e.mode === "new" && !$("#oDate").value) { $("#orderError").textContent = "בחרו תאריך אספקה"; return; }
     if (e.fromNew && !e.customerId) {
@@ -1802,7 +1803,7 @@
       return `<tr class="${x.is_active ? "" : "paused"}">
         <td class="cust"><strong>${esc(c.name || `לקוח ${x.customer_id}`)}</strong><small>${esc(c.adress || "")}</small></td>
         <td><span class="days">${x.weekdays.map(d => `<b>${DAY_NAMES[d]}</b>`).join("")}</span></td>
-        <td class="items-cell">${(x.items || []).map(i => `${esc(pname(i.pid))} <b>×${num(i.qty)}</b>`).join(" · ")}</td>
+        <td class="items-cell">${(x.items || []).map(i => `${esc(pname(i.pid))} <b>${num(i.qty)} ק״ג</b>`).join(" · ")}</td>
         <td class="muted small">${esc(x.notes || "")}</td>
         <td>${x.is_active ? `<span class="chip chip-blue">פעילה</span>` : `<span class="chip">מושהית</span>`}</td>
         <td><button type="button" class="btn btn-sm" data-standing-edit="${x.customer_id}:${x.standing_id}">עריכה</button></td>
