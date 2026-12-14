@@ -466,6 +466,12 @@ a.btn { text-decoration: none; display: inline-block; }
 .tk-items li { display: flex; gap: 10px; align-items: baseline; font-weight: 600; }
 .tk-items b { min-width: 38px; font-family: var(--f-head); font-size: 1.25rem; color: var(--brown); }
 .tk-note { margin: 12px 0 0; padding: 7px 10px; background: #fdf0d0; font-weight: 600; transform: rotate(-.5deg); }
+/* הזמנה שהבוט סימן לבדיקה, וההודעה המקורית של הלקוח */
+.tk-review { margin: 12px 0 0; padding: 7px 10px; border-inline-start: 4px solid var(--danger); background: #fbe9e7; color: var(--danger); font-size: .92rem; }
+.tk-review b { margin-inline-end: 4px; }
+.tk-src { margin: 10px 0 0; font-size: .88rem; color: var(--muted); }
+.tk-src summary { cursor: pointer; font-weight: 600; }
+.tk-src p { margin: 6px 0 0; padding: 8px 10px; background: var(--sand); border-radius: 6px; white-space: pre-line; color: var(--ink); max-height: 14em; overflow: auto; }
 .ticket-card footer { display: flex; gap: 8px; align-items: center; margin-top: auto; padding-top: 14px; }
 .ticket-card .btn-link-danger { margin-inline-start: auto; }
 .btn-stamp { font-family: var(--stamp); font-weight: 700; font-size: 1.1rem; color: var(--brown); background: var(--white); border: 3px double var(--brown); border-radius: 4px; padding: 5px 20px; cursor: pointer; transform: rotate(-2deg); }
@@ -586,6 +592,8 @@ a.btn { text-decoration: none; display: inline-block; }
 .hash-top label { font-weight: 700; color: var(--brown); }
 .hash-top input[type=date] { font: inherit; padding: 8px 12px; border: 1.5px solid var(--line); border-radius: 10px; }
 .hash-top .spacer { flex: 1; }
+.hash-top input[type=number] { font: inherit; width: 70px; padding: 8px 10px; border: 1.5px solid var(--line); border-radius: 10px; text-align: center; }
+.hash-top input.need { border-color: #d64545; background: #fff1f1; }
 .btn-stamp-sm { font-size: 1.1rem; padding: 8px 22px; margin: 4px 6px; }
 .hash-hint { margin: 0 4px 14px !important; }
 .t-red { color: var(--wait); }

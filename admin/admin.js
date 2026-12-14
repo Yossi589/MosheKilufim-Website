@@ -268,8 +268,10 @@
      ========================================================== */
   async function loadPending() {
     loading(true);
+    // "*" ולא רשימת עמודות: needs_review / review_reason / source_text (בוט, מיגרציה 30)
+    // מגיעות כשהן קיימות, והדף לא נשבר לפני שהמיגרציה הורצה
     const { data, error } = await db.from("orders")
-      .select(`order_id, order_date, delivery_date, notes, source, status, driver_id,
+      .select(`*,
                customers ( name, phone_number, adress ),
                order_lines ( quantity, product ( name ) )`)
       .eq("status", PENDING)
@@ -277,10 +279,12 @@
     loading(false);
     if (error) { toast("שגיאה בטעינה: " + error.message, true); return; }
     state.pending = data;
+    // "אשר הכול" מדלג על הזמנות שהבוט סימן לבדיקה — אותן מאשרים אחת-אחת
+    const clean = data.filter(o => !o.needs_review).length;
     $("#pendingEmpty").hidden = data.length > 0;
     $("#pendingCount").textContent = data.length ? `(${data.length})` : "";
-    $("#approveAll").hidden = data.length < 2;
-    $("#approveAll").textContent = `אשר את כל ה-${data.length}`;
+    $("#approveAll").hidden = clean < 2;
+    $("#approveAll").textContent = clean === data.length ? `אשר את כל ה-${clean}` : `אשר ${clean} (בלי ${data.length - clean} לבדיקה)`;
     // הכרטיסים ממוספרים לפי סדר הקבלה במערכת: 1 = ההזמנה הראשונה שהתקבלה
     $("#pendingList").innerHTML = data.map((o, i) => {
       const c = o.customers || {};
@@ -295,6 +299,8 @@
         <p class="tk-due">אספקה: ${o.delivery_date ? esc(fmtDate(o.delivery_date)) : "לא צוין"}</p>
         <ul class="tk-items">${(o.order_lines || []).map(l => `<li><b>${num(l.quantity)}×</b><span>${esc(l.product?.name)}</span></li>`).join("")}</ul>
         ${o.notes ? `<p class="tk-note">${esc(o.notes)}</p>` : ""}
+        ${o.needs_review ? `<p class="tk-review"><b>⚠ לבדיקה:</b> ${esc(o.review_reason || "הבוט לא בטוח")}</p>` : ""}
+        ${o.source_text ? `<details class="tk-src"><summary>מה הלקוח כתב (${esc(o.source)})</summary><p>${esc(o.source_text)}</p></details>` : ""}
         <footer>
           <button type="button" class="btn-stamp" data-approve="${o.order_id}">אשר</button>
           <button type="button" class="btn" data-edit-order="${o.order_id}">עריכה</button>
@@ -396,8 +402,10 @@
   $("#laterBody").addEventListener("click", onApprovedClick);
 
   $("#approveAll").addEventListener("click", async () => {
-    const ids = state.pending.map(o => o.order_id);
-    if (!ids.length || !confirm(`לאשר ${ids.length} הזמנות? הן יעברו לרשימת המאושרות.`)) return;
+    const ids = state.pending.filter(o => !o.needs_review).map(o => o.order_id);
+    const flagged = state.pending.length - ids.length;
+    if (!ids.length || !confirm(`לאשר ${ids.length} הזמנות? הן יעברו לרשימת המאושרות.`
+      + (flagged ? `\n\n${flagged} הזמנות שסומנו לבדיקה לא ייכללו — מאשרים אותן אחת-אחת.` : ""))) return;
     $("#approveAll").disabled = true;
     const { data, error } = await db.from("orders").update({ status: APPROVED_ST }).in("order_id", ids).eq("status", PENDING).select("order_id");
     $("#approveAll").disabled = false;
@@ -816,12 +824,28 @@
   }));
 
   /* ==========================================================
-     לשונית: חשבשבת — הזמנת לקוח (מסמך 30)
+     לשונית: חשבשבת — הצעת מחיר (סוג המסמך נקבע בשדה "סוג מסמך הצעת מחיר")
      אקסל: קובץ קריא להקלדה. קובץ קליטה: IMOVEIN.DOC ברוחב קבוע, בקידוד Windows-1255,
      יחד עם IMOVEIN.PRM שמגדיר איפה כל שדה נמצא בשורה.
      ========================================================== */
   const VAT = 18;                 // % מע"מ
-  const HASH_DOC_TYPE = 30;       // הזמנה מלקוח
+  // המספר של "הצעת מחיר" שונה מהתקנה להתקנה של חשבשבת, לכן הוא נשמר בדפדפן ולא קבוע בקוד
+  const DOC_NAME = "הצעת מחיר";
+  const docType = () => { const n = parseInt(localStorage.getItem("hashDocType"), 10); return n >= 1 && n <= 99 ? n : null; };
+  const docTypeInput = $("#hashDocType");
+  docTypeInput.value = docType() ?? "";
+  docTypeInput.classList.toggle("need", !docType());
+  docTypeInput.addEventListener("change", () => {
+    const n = parseInt(docTypeInput.value, 10);
+    if (n >= 1 && n <= 99) localStorage.setItem("hashDocType", String(n)); else localStorage.removeItem("hashDocType");
+    docTypeInput.value = docType() ?? "";
+    docTypeInput.classList.toggle("need", !docType());
+  });
+  function requireDocType() {
+    const t = docType();
+    if (!t) { toast(`קודם רושמים את מספר סוג המסמך "${DOC_NAME}" בחשבשבת (השדה ליד הכפתור)`, true); docTypeInput.focus(); }
+    return t;
+  }
   // לחשבשבת מגיעות רק הזמנות שאושרו ונשלחו לקילוף
   const APPROVED = ["בייצור", "הוכנה", "בדרך", "נמסרה"];
   state.hashDate = "";
@@ -858,34 +882,11 @@
   const money = n => new Intl.NumberFormat("he-IL", { style: "currency", currency: "ILS", minimumFractionDigits: 2 }).format(n || 0);
   const ddmmyyyy = v => { const d = new Date(v.length === 10 ? v + "T12:00:00" : v); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`; };
 
-  // עמודות שנוספו במיגרציות; אם מיגרציה עוד לא רצה, טוענים בלעדיהן
-  state.hashCols = ["edited_at"];
-  async function loadHash() {
-    if (!state.hashDate) state.hashDate = nextDeliveryDay();
-    $("#hashDate").value = state.hashDate;
-    loading(true);
-    const run = () => db.from("orders").select(`order_id, order_date, delivery_date, status, adress, notes, hash_exported_at,
-               ${state.hashCols.map(c => c + ",").join(" ")}
-               customers ( customer_id, name, phone_number, adress, hash_key ),
-               drivers ( name ),
-               order_lines ( line_id, quantity, unit_price, product ( product_id, name, unit, hash_key ) )`)
-      .eq("delivery_date", state.hashDate).in("status", APPROVED).order("order_id");
-    let { data, error } = await run();
-    for (const c of [...state.hashCols]) {           // edited_at לפני מיגרציה 25
-      if (!error || !error.message.includes(c)) continue;
-      state.hashCols = state.hashCols.filter(x => x !== c);
-      ({ data, error } = await run());
-    }
-    loading(false);
-    if (error) { toast("שגיאה בטעינה: " + error.message, true); return; }
-    // אדום = מוכנה לייצוא · כתום = יש בעיה שהבדיקה מצאה (לא תיכנס לקובץ עד שמתקנים) · ירוק = כבר בחשבשבת
-    const changed = o => o.hash_exported_at && o.edited_at && o.edited_at > o.hash_exported_at;
-    const todo = data.filter(o => !o.hash_exported_at || changed(o));
-    const done = data.filter(o => o.hash_exported_at && !changed(o));
-    // מפתחות כפולים (שני לקוחות / שני פריטים עם אותו מפתח = חיוב ללקוח הלא נכון)
+  // מפתחות כפולים (שני לקוחות / שני פריטים עם אותו מפתח = חיוב ללקוח הלא נכון)
+  async function findDups(orders) {
     const dup = { cust: new Set(), item: new Set() };
-    const cKeys = [...new Set(todo.map(o => custKey(o.customers)).filter(Boolean))];
-    const iKeys = [...new Set(todo.flatMap(o => (o.order_lines || []).map(l => itemKey(l.product))).filter(Boolean))];
+    const cKeys = [...new Set(orders.map(o => custKey(o.customers)).filter(Boolean))];
+    const iKeys = [...new Set(orders.flatMap(o => (o.order_lines || []).map(l => itemKey(l.product))).filter(Boolean))];
     const [cr, pr] = await Promise.all([
       cKeys.length ? db.from("customers").select("customer_id, hash_key").in("hash_key", cKeys) : { data: [] },
       iKeys.length ? db.from("product").select("product_id, hash_key").in("hash_key", iKeys) : { data: [] }
@@ -893,6 +894,41 @@
     const countBy = rows => rows.reduce((m, r) => m.set(r.hash_key, (m.get(r.hash_key) || 0) + 1), new Map());
     countBy(cr.data || []).forEach((n, k) => { if (n > 1) dup.cust.add(k); });
     countBy(pr.data || []).forEach((n, k) => { if (n > 1) dup.item.add(k); });
+    return dup;
+  }
+
+  // עמודות שנוספו במיגרציות; אם מיגרציה עוד לא רצה, טוענים בלעדיהן
+  state.hashCols = ["edited_at"];
+  // הזמנות מאושרות עם הלקוח, הנהג והשורות. filter מצמצם (תאריך / רק מה שלא יוצא)
+  async function fetchHashOrders(filter) {
+    const run = () => filter(db.from("orders").select(`order_id, order_date, delivery_date, status, adress, notes, hash_exported_at,
+               ${state.hashCols.map(c => c + ",").join(" ")}
+               customers ( customer_id, name, phone_number, adress, hash_key ),
+               drivers ( name ),
+               order_lines ( line_id, quantity, unit_price, product ( product_id, name, unit, hash_key ) )`)
+      .in("status", APPROVED)).order("delivery_date").order("order_id").limit(2000);
+    let { data, error } = await run();
+    for (const c of [...state.hashCols]) {           // edited_at לפני מיגרציה 25
+      if (!error || !error.message.includes(c)) continue;
+      state.hashCols = state.hashCols.filter(x => x !== c);
+      ({ data, error } = await run());
+    }
+    return { data, error };
+  }
+  const hashChanged = o => o.hash_exported_at && o.edited_at && o.edited_at > o.hash_exported_at;
+
+  async function loadHash() {
+    if (!state.hashDate) state.hashDate = nextDeliveryDay();
+    $("#hashDate").value = state.hashDate;
+    loading(true);
+    const { data, error } = await fetchHashOrders(q => q.eq("delivery_date", state.hashDate));
+    loading(false);
+    if (error) { toast("שגיאה בטעינה: " + error.message, true); return; }
+    // אדום = מוכנה לייצוא · כתום = יש בעיה שהבדיקה מצאה (לא תיכנס לקובץ עד שמתקנים) · ירוק = כבר בחשבשבת
+    const changed = o => o.hash_exported_at && o.edited_at && o.edited_at > o.hash_exported_at;
+    const todo = data.filter(o => !o.hash_exported_at || changed(o));
+    const done = data.filter(o => o.hash_exported_at && !changed(o));
+    const dup = await findDups(todo);
     todo.forEach(o => { o._problems = hashProblems(o, dup); });
     state.hashDup = dup;
     const issue = todo.filter(o => o._problems.length);
@@ -934,7 +970,7 @@
     $("#hashTodoSum").textContent = ready.length ? `לפני מע״מ ${money(sum(ready))}` : "";
     $("#hashIssueSum").textContent = issue.length ? `לפני מע״מ ${money(sum(issue))}` : "";
     $("#hashDoneSum").textContent = done.length ? `לפני מע״מ ${money(sum(done))}` : "";
-    $("#hashDoc").textContent = ready.length ? `ייצא לקליטה (${ready.length})` : "ייצא לקליטה";
+    $("#hashDoc").textContent = ready.length ? `ייצא את התאריך הזה (${ready.length})` : "ייצא את התאריך הזה";
     $("#hashDoc").disabled = !ready.length;
     loadHashOverdue();
     const net = sum(data);
@@ -985,7 +1021,7 @@
     const head = orders.map(o => {
       const c = o.customers || {}, net = orderNet(o);
       return {
-        "מס׳ הזמנה שלנו (אסמכתא 2)": o.order_id, "סוג מסמך": `${HASH_DOC_TYPE} - הזמנה מלקוח`,
+        "מס׳ הזמנה שלנו (אסמכתא 2)": o.order_id, "סוג מסמך": `${docType() ?? "?"} - ${DOC_NAME}`,
         "מפתח לקוח": custKey(c), "שם לקוח": c.name || "", "כתובת": o.adress || c.adress || "", "טלפון": c.phone_number || "",
         "תאריך הזמנה": ddmmyyyy(o.order_date), "תאריך אספקה": o.delivery_date ? ddmmyyyy(o.delivery_date) : "",
         "נהג": o.drivers?.name || "", "הערות": o.notes || "",
@@ -1001,7 +1037,7 @@
     })));
     const help = [
       ["איך מקלידים בחשבשבת"],
-      [`1. בחשבשבת: מסמכים ← הזמנה מלקוח (סוג ${HASH_DOC_TYPE}).`],
+      [`1. בחשבשבת: מסמכים ← ${DOC_NAME} (סוג ${docType() ?? "?"}).`],
       ["2. מפתח לקוח ותאריך אספקה מגיליון 'הזמנות'. את 'אסמכתא' חשבשבת ממלאת לבד (מספר המסמך שלה)."],
       ["3. את מספר ההזמנה שלנו רושמים בשדה 'אסמכתא 2' (ואם אין כזה בטופס: בשדה 'פרטים')."],
       ["4. את הפריטים מקלידים מגיליון 'שורות' (מסננים לפי מספר ההזמנה), בודקים סה״כ, ולוחצים הפקה."],
@@ -1055,13 +1091,13 @@
     if (kind === "n") return String(v ?? "").padStart(w, " ").slice(-w);
     return [...clean(v)].slice(0, w).join("").padEnd(w, " ");
   }
-  function docText(orders) {
+  function docText(orders, type) {
     const rows = [];
     orders.forEach(o => {
       const c = o.customers || {};
       (o.order_lines || []).forEach(l => {
         const v = {
-          custKey: custKey(c), docType: HASH_DOC_TYPE, custName: c.name, address: o.adress || c.adress,
+          custKey: custKey(c), docType: type, custName: c.name, address: o.adress || c.adress,
           ref: o.order_id, refDate: ddmmyyyy(o.order_date), valDate: o.delivery_date ? ddmmyyyy(o.delivery_date) : ddmmyyyy(o.order_date),
           details: o.notes || `הזמנה ${o.order_id} מהמערכת`, itemKey: itemKey(l.product), qty: l.quantity, price: l.unit_price,
           itemName: l.product?.name, phone: c.phone_number
@@ -1072,7 +1108,7 @@
     return rows.join("\r\n") + "\r\n";
   }
   // בדיקה עצמית: קוראים את הקובץ שנבנה בעזרת ה-PRM ומוודאים שכל שדה במקום
-  function verifyDoc(orders, bytes) {
+  function verifyDoc(orders, bytes, type) {
     const widths = IMOVEIN_FIELDS.filter(f => f[1]);
     const rec = widths.reduce((s, f) => s + f[1], 0);
     const lines = []; let start = 0;
@@ -1086,7 +1122,7 @@
       const b = lines[i++];
       if (b.length !== rec) throw new Error(`בדיקת הקובץ נכשלה: אורך שורה ${b.length} במקום ${rec}`);
       const chk = (k, want) => { const [p, w] = off(k); if (ascii(b, p, w) !== String(want)) throw new Error(`בדיקת הקובץ נכשלה בהזמנה ${o.order_id} (${k})`); };
-      chk("ref", o.order_id); chk("docType", HASH_DOC_TYPE);
+      chk("ref", o.order_id); chk("docType", type);
       chk("qty", Number(l.quantity).toFixed(3)); chk("price", Number(l.unit_price).toFixed(3));
     }));
   }
@@ -1116,15 +1152,15 @@
       .forEach(([o, v, n]) => n === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
     return new Blob([...parts, ...central, new Uint8Array(e.buffer)], { type: "application/zip" });
   }
-  function howtoText(orders) {
+  function howtoText(orders, type, scope) {
     return "\uFEFF" + [
-      "קליטת הזמנות לחשבשבת - משה קילופים",
-      `תאריך אספקה: ${ddmmyyyy(state.hashDate)} · ${orders.length === 1 ? "הזמנה אחת" : orders.length + " הזמנות"} · נוצר ${new Date().toLocaleString("he-IL")}`,
+      `קליטת ${DOC_NAME} לחשבשבת - משה קילופים`,
+      `${scope} · ${orders.length === 1 ? "מסמך אחד" : orders.length + " מסמכים"} · נוצר ${new Date().toLocaleString("he-IL")}`,
       "",
       "1. מעתיקים את שני הקבצים IMOVEIN.DOC ו-IMOVEIN.PRM לתיקיית הקליטה במחשב של חשבשבת (מחליפים את הקודמים).",
       "2. בחשבשבת: ממשקים / קליטה ← קליטת תנועות מלאי (מסמכים).",
       "3. בוחרים את IMOVEIN.PRM מהתיקייה, מריצים בדיקה, ואז קליטה.",
-      `4. ${orders.length === 1 ? "נוצרת הזמנה אחת" : `נוצרות ${orders.length} הזמנות`} מסוג "הזמנה מלקוח" (${HASH_DOC_TYPE}). מספר ההזמנה שלנו נמצא בשדה אסמכתא 2.`,
+      `4. ${orders.length === 1 ? "נוצר מסמך אחד" : `נוצרים ${orders.length} מסמכים`} מסוג "${DOC_NAME}" (${type}). מספר ההזמנה שלנו נמצא בשדה אסמכתא 2.`,
       "",
       "ההזמנות בקובץ: " + orders.map(o => o.order_id).join(", ")
     ].join("\r\n") + "\r\n";
@@ -1158,32 +1194,49 @@
       toast(`האקסל ירד (${list.length} הזמנות${todo.length ? ", האדומות" : ""})`);
       return;
     }
-    const ready = state.hashReady || [];
-    if (!ready.length) { toast("אין הזמנות מוכנות לקליטה", true); return; }
+    const type = requireDocType(); if (!type) return;
+    let ready = state.hashReady || [], skipped = 0, scope = `תאריך אספקה ${ddmmyyyy(state.hashDate)}`, fname = state.hashDate;
+    if (kind === "all") {
+      loading(true);
+      const { data, error } = await fetchHashOrders(q => q);
+      if (error) { loading(false); toast("שגיאה בטעינה: " + error.message, true); return; }
+      const todo = data.filter(o => !o.hash_exported_at || hashChanged(o));
+      const dup = await findDups(todo);
+      loading(false);
+      todo.forEach(o => { o._problems = hashProblems(o, dup); });
+      ready = todo.filter(o => !o._problems.length);
+      skipped = todo.length - ready.length;
+      const days = [...new Set(ready.map(o => o.delivery_date))];
+      scope = days.length === 1 ? `תאריך אספקה ${ddmmyyyy(days[0])}` : `כל התאריכים (${days.length} ימי אספקה)`;
+      fname = "all_" + new Date().toISOString().slice(0, 10);
+    }
+    if (!ready.length) { toast(skipped ? `אין הצעות מוכנות: ${skipped} צריכות תיקון קודם (בכתום)` : "אין הזמנות שמחכות לחשבשבת", true); return; }
     const sum = ready.reduce((t, o) => t + orderNet(o), 0);
-    if (!confirm(`לייצא לקליטה בחשבשבת ${ready.length === 1 ? "הזמנה אחת" : ready.length + " הזמנות"} (לפני מע״מ ${money(sum)})?\n\n`
-      + "ודא שכל הפרטים תקינים: לקוחות, מוצרים, כמויות ומחירים.\nאחרי הייצוא ההזמנות עוברות לירוק (כבר בחשבשבת).")) return;
+    if (!confirm(`להפיק ${ready.length === 1 ? "הצעת מחיר אחת" : ready.length + " הצעות מחיר"} לקליטה בחשבשבת (סוג ${type}, ${scope}, לפני מע״מ ${money(sum)})?\n\n`
+      + (skipped ? `${skipped} הזמנות לא ייכנסו כי חסר בהן משהו (מתקנים בלשונית, בכתום).\n\n` : "")
+      + "ודא שכל הפרטים תקינים: לקוחות, מוצרים, כמויות ומחירים.\nאחרי ההפקה הן עוברות לירוק (כבר בחשבשבת).")) return;
     const again = ready.filter(o => o.hash_exported_at);
     if (again.length && !confirm(`שימו לב: ${again.map(o => o.order_id).join(", ")} כבר נקלטו בחשבשבת ונערכו אחר כך.\n`
       + "לפני הקליטה מבטלים בחשבשבת את המסמך הקודם שלהן (מחפשים לפי אסמכתא 2), אחרת ההזמנה תופיע פעמיים.\n\nלהמשיך?")) return;
     try {
-      const doc = cp1255(docText(ready));
-      verifyDoc(ready, doc);
+      const doc = cp1255(docText(ready, type));
+      verifyDoc(ready, doc, type);
       const zip = makeZip([
         { name: "IMOVEIN.DOC", data: doc },
         { name: "IMOVEIN.PRM", data: cp1255(prmText()) },
-        { name: "README.txt", data: new TextEncoder().encode(howtoText(ready)) }
+        { name: "README.txt", data: new TextEncoder().encode(howtoText(ready, type, scope)) }
       ]);
-      download(zip, `Hashavshevet_${state.hashDate}.zip`);   // שם באנגלית: שמות בעברית נשברים בחלק מהדפדפנים
+      download(zip, `Hashavshevet_quotes_${fname}.zip`);   // שם באנגלית: שמות בעברית נשברים בחלק מהדפדפנים
     }
     catch (err) { toast(err.message || "הייצוא נכשל", true); return; }
-    if (await markExported(ready)) toast(`קובץ הקליטה ירד: ${ready.length} הזמנות עברו לירוק`);
+    if (await markExported(ready)) toast(`קובץ הקליטה ירד: ${ready.length} הצעות מחיר עברו לירוק${skipped ? ` · ${skipped} מחכות לתיקון` : ""}`);
     loadHash(); loadCounts();
   }
 
   $("#hashDate").addEventListener("change", e => { if (e.target.value) { state.hashDate = e.target.value; loadHash(); } });
   $("#hashXlsx").addEventListener("click", () => runExport("xlsx"));
   $("#hashDoc").addEventListener("click", () => runExport("doc"));
+  $("#hashAll").addEventListener("click", () => runExport("all"));
   $("#hashPrm").addEventListener("click", () => download(cp1255(prmText()), "IMOVEIN.PRM"));
   // הקלדה ידנית: ההזמנה הוקלדה בחשבשבת ביד → ירוק.  "תקן": קביעת מפתח חשבשבת ללקוח / לפריט
   async function onHashRowClick(e) {

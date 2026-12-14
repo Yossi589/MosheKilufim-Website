@@ -376,10 +376,13 @@
         <input type="date" id="hashDate">
         <span class="spacer"></span>
         <div class="hash-overdue" id="hashOverdue" role="alert" hidden></div>
-        <button type="button" class="btn-stamp-go btn-stamp-sm" id="hashDoc">ייצא לקליטה</button>
+        <label for="hashDocType" title="המספר של סוג המסמך 'הצעת מחיר' בחשבשבת (בהגדרות סוגי המסמכים שם)">סוג מסמך הצעת מחיר</label>
+        <input type="number" id="hashDocType" min="1" max="99" inputmode="numeric" placeholder="מס׳">
+        <button type="button" class="btn-stamp-go btn-stamp-sm" id="hashAll" title="כל ההזמנות שאושרו ועוד לא בחשבשבת, מכל התאריכים, בקובץ קליטה אחד">הפק את כל הצעות המחיר</button>
+        <button type="button" class="btn" id="hashDoc">ייצא את התאריך הזה</button>
         <button type="button" class="btn" id="hashXlsx">אקסל</button>
       </div>
-      <p class="muted small hash-hint">כאן מופיעות רק הזמנות שאושרו ונשלחו לקילוף. <b class="t-red">באדום</b>: מוכנות לחשבשבת. "ייצא לקליטה" מוריד קובץ ZIP אחד עם כל מה שחשבשבת צריכה ומעביר אותן לירוק. <b class="t-orange">בכתום</b>: חסר בהן משהו ולכן לא ייכנסו לקובץ; מתקנים ("תקן"), והן עוברות לבד לאדום. <b class="t-green">בירוק</b>: כבר בחשבשבת.</p>
+      <p class="muted small hash-hint">כאן מופיעות רק הזמנות שאושרו ונשלחו לקילוף. <b class="t-red">באדום</b>: מוכנות לחשבשבת. "הפק את כל הצעות המחיר" מוריד קובץ ZIP אחד עם כל ההזמנות המוכנות מכל התאריכים, כהצעות מחיר לקליטה בחשבשבת, ומעביר אותן לירוק. <b class="t-orange">בכתום</b>: חסר בהן משהו ולכן לא ייכנסו לקובץ; מתקנים ("תקן"), והן עוברות לבד לאדום. <b class="t-green">בירוק</b>: כבר בחשבשבת.</p>
 
       <div class="zone zone-pending">
         <div class="zone-head">
