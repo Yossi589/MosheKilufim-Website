@@ -229,7 +229,7 @@
       count("orders", q => q.eq("status", "בייצור")),
       count("orders", q => q.gte("prepared_at", from)),
       count("customer_requests", q => q.eq("status", "חדשה")),
-      count("orders", q => q.eq("delivery_date", nextDeliveryDay()).in("status", ["בייצור", "הוכנה", "בדרך", "נמסרה"]).is("hash_exported_at", null)),
+      count("orders", q => q.eq("delivery_date", nextDeliveryDay()).in("status", [APPROVED_ST, "בייצור", "הוכנה", "בדרך", "נמסרה"]).is("hash_exported_at", null)),
       count("customers", q => q),
       count("customers", q => q.gte("created_at", monthStart.toISOString())),
       count("customers", q => q.is("hash_key", null)),
@@ -846,8 +846,8 @@
     if (!t) { toast(`קודם רושמים את מספר סוג המסמך "${DOC_NAME}" בחשבשבת (השדה ליד הכפתור)`, true); docTypeInput.focus(); }
     return t;
   }
-  // לחשבשבת מגיעות רק הזמנות שאושרו ונשלחו לקילוף
-  const APPROVED = ["בייצור", "הוכנה", "בדרך", "נמסרה"];
+  // לחשבשבת מגיעה כל הזמנה שאושרה, גם אם עוד לא נשלחה לקילוף
+  const APPROVED = [APPROVED_ST, "בייצור", "הוכנה", "בדרך", "נמסרה"];
   state.hashDate = "";
   state.hashOrders = [];
 
@@ -925,9 +925,10 @@
     loading(false);
     if (error) { toast("שגיאה בטעינה: " + error.message, true); return; }
     // אדום = מוכנה לייצוא · כתום = יש בעיה שהבדיקה מצאה (לא תיכנס לקובץ עד שמתקנים) · ירוק = כבר בחשבשבת
-    const changed = o => o.hash_exported_at && o.edited_at && o.edited_at > o.hash_exported_at;
-    const todo = data.filter(o => !o.hash_exported_at || changed(o));
-    const done = data.filter(o => o.hash_exported_at && !changed(o));
+    // הזמנה שיצאה נשארת בירוק גם אם נערכה אחר כך: את התיקון עושים בחשבשבת עצמה (הסימון רק מזכיר)
+    const changed = hashChanged;
+    const todo = data.filter(o => !o.hash_exported_at);
+    const done = data.filter(o => o.hash_exported_at);
     const dup = await findDups(todo);
     todo.forEach(o => { o._problems = hashProblems(o, dup); });
     state.hashDup = dup;
@@ -943,7 +944,7 @@
         <td class="items">${itemsText(o.order_lines)}</td>
         <td class="num">${money(orderNet(o))}</td>`;
     };
-    const changedChip = o => changed(o) ? `<span class="exp-changed" title="יוצא ${esc(fmtTime(o.hash_exported_at))}, נערך ${esc(fmtTime(o.edited_at))}">שונתה אחרי הייצוא</span>` : "";
+    const changedChip = o => changed(o) ? `<span class="exp-changed" title="יוצא ${esc(fmtTime(o.hash_exported_at))}, נערך ${esc(fmtTime(o.edited_at))}. לעדכן ידנית בחשבשבת">שונתה אחרי הייצוא · לעדכן בחשבשבת</span>` : "";
     const manualBtn = o => `<button type="button" class="btn btn-sm" data-hmanual="${o.order_id}" title="הקלדתם את ההזמנה בחשבשבת בעצמכם? מסמנים והיא עוברת לירוק">✓ הקלדה ידנית</button>`;
     const readyRow = o => `<tr data-id="${o.order_id}">${head(o)}
         <td><span class="hash-ok">✓ מוכנה</span> ${changedChip(o)}</td>
@@ -954,7 +955,7 @@
           ${changedChip(o)}</div></td>
         <td class="hash-acts"><button type="button" class="btn btn-sm btn-fix" data-hfixorder="${o.order_id}">✎ תקן</button></td></tr>`;
     const doneRow = o => `<tr data-id="${o.order_id}">${head(o)}
-        <td><span class="exp-yes">✓ ${esc(fmtTime(o.hash_exported_at))}</span></td>
+        <td><span class="exp-yes">✓ ${esc(fmtTime(o.hash_exported_at))}</span> ${changedChip(o)}</td>
         <td></td></tr>`;
 
     $("#hashBody").innerHTML = ready.map(readyRow).join("");
@@ -982,13 +983,11 @@
   // לחיצה על תאריך עוברת אליו. התאריך שמוצג עכשיו לא נספר (ההזמנות שלו כבר על המסך).
   async function loadHashOverdue() {
     const box = $("#hashOverdue");
-    const withEdited = state.hashCols.includes("edited_at");
-    let q = db.from("orders").select("order_id, delivery_date, hash_exported_at" + (withEdited ? ", edited_at" : ""))
-      .lt("delivery_date", nextDeliveryDay()).neq("delivery_date", state.hashDate).in("status", APPROVED);
-    q = withEdited ? q.or("hash_exported_at.is.null,edited_at.not.is.null") : q.is("hash_exported_at", null);
-    const { data, error } = await q.order("delivery_date").limit(1000);
+    const { data, error } = await db.from("orders").select("order_id, delivery_date")
+      .lt("delivery_date", nextDeliveryDay()).neq("delivery_date", state.hashDate).in("status", APPROVED)
+      .is("hash_exported_at", null).order("delivery_date").limit(1000);
     if (error) { box.hidden = true; return; }
-    const late = (data || []).filter(o => !o.hash_exported_at || (o.edited_at && o.edited_at > o.hash_exported_at));
+    const late = data || [];
     if (!late.length) { box.hidden = true; box.innerHTML = ""; return; }
     const byDay = late.reduce((m, o) => m.set(o.delivery_date, (m.get(o.delivery_date) || 0) + 1), new Map());
     box.innerHTML = `<b>⚠ ${late.length === 1 ? "הזמנה אחת" : late.length + " הזמנות"} מימים קודמים עוד לא בחשבשבת:</b> `
@@ -1173,7 +1172,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
 
-  // מסמנים "נכנס לחשבשבת" (ירוק). גם הזמנה ש"שונתה אחרי הייצוא" מקבלת מועד חדש
+  // מסמנים "נכנס לחשבשבת" (ירוק). הזמנה שיצאה לא מיוצאת שוב, גם אם נערכה (מתקנים בחשבשבת)
   async function markExported(orders) {
     const ids = orders.map(o => o.order_id);
     if (!ids.length) return true;
@@ -1200,7 +1199,7 @@
       loading(true);
       const { data, error } = await fetchHashOrders(q => q);
       if (error) { loading(false); toast("שגיאה בטעינה: " + error.message, true); return; }
-      const todo = data.filter(o => !o.hash_exported_at || hashChanged(o));
+      const todo = data.filter(o => !o.hash_exported_at);
       const dup = await findDups(todo);
       loading(false);
       todo.forEach(o => { o._problems = hashProblems(o, dup); });
@@ -1215,9 +1214,6 @@
     if (!confirm(`להפיק ${ready.length === 1 ? "הצעת מחיר אחת" : ready.length + " הצעות מחיר"} לקליטה בחשבשבת (סוג ${type}, ${scope}, לפני מע״מ ${money(sum)})?\n\n`
       + (skipped ? `${skipped} הזמנות לא ייכנסו כי חסר בהן משהו (מתקנים בלשונית, בכתום).\n\n` : "")
       + "ודא שכל הפרטים תקינים: לקוחות, מוצרים, כמויות ומחירים.\nאחרי ההפקה הן עוברות לירוק (כבר בחשבשבת).")) return;
-    const again = ready.filter(o => o.hash_exported_at);
-    if (again.length && !confirm(`שימו לב: ${again.map(o => o.order_id).join(", ")} כבר נקלטו בחשבשבת ונערכו אחר כך.\n`
-      + "לפני הקליטה מבטלים בחשבשבת את המסמך הקודם שלהן (מחפשים לפי אסמכתא 2), אחרת ההזמנה תופיע פעמיים.\n\nלהמשיך?")) return;
     try {
       const doc = cp1255(docText(ready, type));
       verifyDoc(ready, doc, type);
