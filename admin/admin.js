@@ -25,11 +25,11 @@
 
   /* מודולים: כל מודול והלשוניות שלו. מלאי ועובדים יתווספו בהמשך */
   const MODULES = {
-    orders:    { title: "ניהול הזמנות", sub: "1 מאשרים ושולחים לקילוף · 2 עוקבים אחרי הפס · 3 מעבירים לחשבשבת", tabs: ["pending", "production", "hash", "standing", "day"] },
+    orders:    { title: "ניהול הזמנות", sub: "1 מאשרים ושולחים לקילוף · 2 עוקבים אחרי הפס · 3 מעבירים לחשבשבת", tabs: ["pending", "production", "hash", "standing", "day", "bot"] },
     customers: { title: "ניהול לקוחות", sub: "לקוחות חדשים לאישור, כרטיסי לקוח ומפתחות חשבשבת", tabs: ["requests", "customers"] },
     reports:   { title: "דוחות וגרפים", sub: "הזמנות לפי יום, מוצרים מובילים ומקור ההזמנות", tabs: ["stats"] }
   };
-  const ALL_VIEWS = ["pending", "production", "requests", "day", "stats", "hash", "customers", "standing"];
+  const ALL_VIEWS = ["pending", "production", "requests", "day", "stats", "hash", "customers", "standing", "bot"];
 
   const state = {
     module: "home", tab: "pending", day: nextDeliveryDay(), dayMode: "delivery", customers: [], editing: null,
@@ -161,6 +161,7 @@
     if (state.tab === "customers") return loadCustomers();
     if (state.tab === "production") return loadProduction();
     if (state.tab === "standing") return loadStandingView();
+    if (state.tab === "bot") return loadBot();
     return loadDay();
   }
 
@@ -1708,6 +1709,82 @@
     renderEditor();
     $("#orderModal").hidden = false;
   }
+  /* ---------- לשונית "בדיקת בוט": המנהל משחק לקוח, הבוט עונה כמו בוואטסאפ ----------
+     השיחה נשמרת רק בדפדפן. הפונקציה bot-test בשרת מריצה את אותו מנוע של וואטסאפ. */
+  state.bot = { cust: null, history: [], session: "", busy: false };
+  async function loadBot() {
+    if (!state.customers.length) {
+      loading(true);
+      const { data } = await db.from("customers").select("customer_id, name, customer_category, adress, phone_number, hash_key, created_at").order("name");
+      state.customers = data || [];
+      loading(false);
+    }
+    $("#botCustList").innerHTML = state.customers.map(c => `<option value="${esc(custLabel(c))}"></option>`).join("");
+  }
+  function botReset() {
+    state.bot.history = []; state.bot.session = Math.random().toString(36).slice(2, 10);
+    $("#botChat").innerHTML = state.bot.cust
+      ? `<p class="muted small bot-empty">שיחה חדשה עם ${esc(state.bot.cust.name)}. כתבו הודעה כמו שהלקוח היה כותב.</p>`
+      : `<p class="muted small bot-empty">בחרו לקוח והתחילו לכתוב.</p>`;
+  }
+  function botBubble(role, text, meta) {
+    $("#botChat .bot-empty")?.remove();
+    const d = document.createElement("div");
+    d.className = "bot-msg bot-" + role;
+    d.innerHTML = `<div class="bot-text">${esc(text).replace(/\n/g, "<br>")}</div>${meta ? `<div class="bot-meta">${meta}</div>` : ""}`;
+    $("#botChat").appendChild(d);
+    $("#botChat").scrollTop = $("#botChat").scrollHeight;
+  }
+  const BOT_ACTION = {
+    order: o => `✓ נרשמה הזמנה #${o.orderId} · ממתינה לאישור בלשונית 1`,
+    update: o => `✓ הזמנה #${o.orderId} עודכנה`,
+    ask: () => "שאלת הבהרה · לא נרשמה הזמנה",
+    handoff: o => `↪ הועבר למשה${o.reason ? `: ${esc(o.reason)}` : ""}`,
+    no_order: o => `לא הזמנה${o.reason ? `: ${esc(o.reason)}` : ""}`,
+    draft: () => "טיוטה (מצב צל)"
+  };
+  $("#botCust").addEventListener("change", e => {
+    const c = state.customers.find(x => custLabel(x) === e.target.value);
+    state.bot.cust = c || null;
+    if (!c && e.target.value) toast("בוחרים לקוח מהרשימה", true);
+    botReset();
+  });
+  $("#botReset").addEventListener("click", botReset);
+  $("#botMsg").addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#botForm").requestSubmit(); }
+  });
+  $("#botForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const b = state.bot, text = $("#botMsg").value.trim();
+    if (!b.cust) { toast("קודם בוחרים לקוח", true); $("#botCust").focus(); return; }
+    if (!text || b.busy) return;
+    if (!b.session) b.session = Math.random().toString(36).slice(2, 10);
+    botBubble("user", text);
+    $("#botMsg").value = "";
+    b.busy = true; $("#botSend").disabled = true; $("#botSend").textContent = "הבוט חושב…";
+    try {
+      const { data, error } = await db.functions.invoke("bot-test", {
+        body: { customer_id: b.cust.customer_id, message: text, history: b.history, session: b.session }
+      });
+      if (error) {
+        let msg = error.message;
+        try { const j = await error.context.json(); if (j?.error) msg = j.error; } catch (_) {}
+        botBubble("err", msg);
+        return;
+      }
+      b.history.push({ role: "user", text });
+      const meta = (BOT_ACTION[data.action] || (() => ""))(data);
+      botBubble("bot", data.reply || "(הבוט לא כתב תשובה)", meta);
+      if (data.reply) b.history.push({ role: "bot", text: data.reply });
+      if (data.action === "order" || data.action === "update") loadCounts();
+    } catch (err) {
+      botBubble("err", err.message || "השליחה נכשלה");
+    } finally {
+      b.busy = false; $("#botSend").disabled = false; $("#botSend").textContent = "שלח";
+      $("#botMsg").focus();
+    }
+  });
+
   /* לשונית "הזמנות קבועות": כל ההזמנות הקבועות במקום אחד */
   async function loadStandingView() {
     loading(true);

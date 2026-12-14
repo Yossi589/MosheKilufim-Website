@@ -121,6 +121,7 @@
     <span class="tab-spacer" data-mod="orders" aria-hidden="true"></span>
     <button type="button" class="tab tab-sec" role="tab" data-mod="orders" data-tab="standing" id="tab-standing">הזמנות קבועות</button>
     <button type="button" class="tab tab-sec" role="tab" data-mod="orders" data-tab="day" id="tab-day">כל ההזמנות</button>
+    <button type="button" class="tab tab-sec" role="tab" data-mod="orders" data-tab="bot" id="tab-bot">בדיקת בוט</button>
     <button type="button" class="tab tab-step" role="tab" data-mod="reports" data-tab="stats" id="tab-stats"><span class="step-n">1</span>גרפים</button>
     <button type="button" class="tab tab-step" role="tab" data-mod="customers" data-tab="requests" id="tab-requests"><span class="step-n">1</span>לקוחות חדשים <span class="badge" id="badgeRequests" hidden></span></button>
     <button type="button" class="tab tab-step" role="tab" data-mod="customers" data-tab="customers" id="tab-customers"><span class="step-n">2</span>כל הלקוחות <span class="badge badge-soft" id="badgeCustomers" hidden></span></button>
@@ -290,6 +291,23 @@
       </div>
     </section>
     <!-- ===== לשונית: כל הלקוחות ===== -->
+    <!-- ===== לשונית: בדיקת הבוט ===== -->
+    <section class="panel" id="view-bot" hidden>
+      <h2>בדיקת הבוט</h2>
+      <p class="muted small">בוחרים לקוח וכותבים כמו שהוא היה כותב בוואטסאפ. הבוט עונה בדיוק כמו שיענה בוואטסאפ. הזמנה שהוא רושם נכנסת ללשונית 1 כ"ממתינה לאישור", עם הסימון [בדיקת בוט] בהודעה המקורית. כל הודעה עולה כמה אגורות ב-Claude.</p>
+      <div class="bot-bar">
+        <label for="botCust">הלקוח</label>
+        <input id="botCust" list="botCustList" placeholder="מתחילים להקליד שם לקוח" autocomplete="off">
+        <datalist id="botCustList"></datalist>
+        <button type="button" class="btn btn-sm" id="botReset">שיחה חדשה</button>
+      </div>
+      <div class="bot-chat" id="botChat" aria-live="polite"><p class="muted small bot-empty">בחרו לקוח והתחילו לכתוב.</p></div>
+      <form class="bot-form" id="botForm">
+        <textarea id="botMsg" rows="2" placeholder="למשל: מחר 4 תפוא ו-2 שק בצל" aria-label="ההודעה של הלקוח"></textarea>
+        <button type="submit" class="btn btn-primary" id="botSend">שלח</button>
+      </form>
+    </section>
+
     <section class="panel" id="view-customers" hidden>
       <div class="panel-head">
         <h2>כל הלקוחות <span class="muted small" id="custCount"></span></h2>
