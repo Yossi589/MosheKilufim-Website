@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>השוואת פונטים · משה קילופים</title>
+<style>
+  html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; background: #2a1c12; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 14px; background: #2a1c12; color: #f8f4ea; }
+  .bar b { margin-inline-end: 8px; font-size: 15px; }
+  .bar button { border: 1.5px solid rgba(248,244,234,.35); background: transparent; color: #f8f4ea; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  .bar button small { opacity: .7; margin-inline-start: 4px; }
+  .bar button.on { background: #b5541a; border-color: #b5541a; }
+  .bar .size { margin-inline-start: auto; display: flex; gap: 6px; }
+  iframe { display: block; border: 0; width: 100%; height: calc(100% - 56px); background: #fff; margin-inline: auto; }
+  body.mobile iframe { width: 390px; }
+</style>
+</head>
+<body>
+<div class="bar" id="bar">
+  <b>פונטים:</b>
+  <div class="size">
+    <button type="button" id="desk" class="on">מחשב</button>
+    <button type="button" id="mob">טלפון</button>
+  </div>
+</div>
+<iframe id="site" src="./?fontpreview=1"></iframe>
+<script>
+  const OPTIONS = [
+    { id: "orig", label: "א · המקורי", note: "Rubik + כתב יד", fonts: null,
+      head: null, body: null, accent: null },
+    { id: "nohand", label: "ב · בלי כתב יד", note: "Rubik + Heebo", fonts: "Heebo:wght@400;500;700&family=Rubik:wght@500;700;800",
+      head: '"Rubik", sans-serif', body: '"Heebo", sans-serif', accent: '"Rubik", sans-serif', accentWeight: 600, accentSize: "1rem" },
+    { id: "plex", label: "ג · מקצועי", note: "IBM Plex Sans Hebrew", fonts: "IBM+Plex+Sans+Hebrew:wght@400;500;600;700",
+      head: '"IBM Plex Sans Hebrew", sans-serif', body: '"IBM Plex Sans Hebrew", sans-serif', accent: '"IBM Plex Sans Hebrew", sans-serif', accentWeight: 600, accentSize: "1rem", headWeight: 700 },
+    { id: "secular", label: "ד · חם ובולט", note: "Secular One + Assistant", fonts: "Secular+One&family=Assistant:wght@400;600;700",
+      head: '"Secular One", sans-serif', body: '"Assistant", sans-serif', accent: '"Assistant", sans-serif', accentWeight: 700, accentSize: "1.05rem", headWeight: 400 },
+    { id: "frank", label: "ה · קלאסי", note: "Frank Ruhl Libre + Heebo", fonts: "Frank+Ruhl+Libre:wght@500;700;900&family=Heebo:wght@400;500;700",
+      head: '"Frank Ruhl Libre", serif', body: '"Heebo", sans-serif', accent: '"Heebo", sans-serif', accentWeight: 500, accentSize: "1rem", headWeight: 700 }
+  ];
+  let current = "orig";
+  const bar = document.getElementById("bar"), frame = document.getElementById("site");
+  const size = bar.querySelector(".size");
+  OPTIONS.forEach(o => {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.id = o.id;
+    b.innerHTML = o.label + "<small>" + o.note + "</small>";
+    b.onclick = () => { current = o.id; apply(); };
+    bar.insertBefore(b, size);
+  });
+  function apply() {
+    bar.querySelectorAll("[data-id]").forEach(b => b.classList.toggle("on", b.dataset.id === current));
+    const d = frame.contentDocument; if (!d || !d.head) return;
+    d.getElementById("fp-link")?.remove(); d.getElementById("fp-style")?.remove();
+    const o = OPTIONS.find(x => x.id === current);
+    if (!o.fonts) return;
+    const l = d.createElement("link"); l.id = "fp-link"; l.rel = "stylesheet";
+    l.href = "https://fonts.googleapis.com/css2?family=" + o.fonts + "&display=swap";
+    d.head.appendChild(l);
+    const s = d.createElement("style"); s.id = "fp-style";
+    s.textContent = `:root{--f-head:${o.head};--f-body:${o.body};--f-accent:${o.accent};}
+      .accent-line{font-weight:${o.accentWeight};font-size:${o.accentSize};letter-spacing:.01em;}
+      h1,h2,h3,.brand-text strong,.hero-facts strong{${o.headWeight ? "font-weight:" + o.headWeight + " !important;" : ""}}`;
+    d.head.appendChild(s);
+  }
+  frame.addEventListener("load", apply);
+  document.getElementById("desk").onclick = () => { document.body.classList.remove("mobile"); desk.classList.add("on"); mob.classList.remove("on"); };
+  document.getElementById("mob").onclick = () => { document.body.classList.add("mobile"); mob.classList.add("on"); desk.classList.remove("on"); };
+  apply();
+</script>
+</body>
+</html>
