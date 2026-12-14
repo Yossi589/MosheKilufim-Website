@@ -382,7 +382,7 @@
         <button type="button" class="btn" id="hashDoc">ייצא את התאריך הזה</button>
         <button type="button" class="btn" id="hashXlsx">אקסל</button>
       </div>
-      <p class="muted small hash-hint">כאן מופיעות כל ההזמנות שאושרו. אפשר ללחוץ כמה פעמים ביום: כל לחיצה מייצאת רק את מה שעוד לא יצא. <b class="t-red">באדום</b>: מוכנות לחשבשבת. "הפק את כל הצעות המחיר" מוריד קובץ ZIP אחד עם כל ההזמנות המוכנות מכל התאריכים, כהצעות מחיר לקליטה בחשבשבת, ומעביר אותן לירוק. <b class="t-orange">בכתום</b>: חסר בהן משהו ולכן לא ייכנסו לקובץ; מתקנים ("תקן"), והן עוברות לבד לאדום. <b class="t-green">בירוק</b>: כבר בחשבשבת. הזמנה שנערכה אחרי הייצוא נשארת בירוק עם סימון, ואת התיקון עושים בחשבשבת.</p>
+      <p class="muted small hash-hint">כאן מופיעות כל ההזמנות שאושרו. המחירים לא נשלחים: חשבשבת משלימה אותם ממחירון הלקוח. אפשר ללחוץ כמה פעמים ביום: כל לחיצה מייצאת רק את מה שעוד לא יצא. <b class="t-red">באדום</b>: מוכנות לחשבשבת. "הפק את כל הצעות המחיר" מוריד קובץ ZIP אחד עם כל ההזמנות המוכנות מכל התאריכים, כהצעות מחיר לקליטה בחשבשבת, ומעביר אותן לירוק. <b class="t-orange">בכתום</b>: חסר בהן משהו ולכן לא ייכנסו לקובץ; מתקנים ("תקן"), והן עוברות לבד לאדום. <b class="t-green">בירוק</b>: כבר בחשבשבת. הזמנה שנערכה אחרי הייצוא נשארת בירוק עם סימון, ואת התיקון עושים בחשבשבת.</p>
 
       <div class="zone zone-pending">
         <div class="zone-head">
@@ -391,7 +391,7 @@
         </div>
         <div class="table-wrap">
           <table class="orders hash-table">
-            <thead><tr><th>#</th><th>לקוח</th><th>מפתח בחשבשבת</th><th>פריטים</th><th>סה״כ לפני מע״מ</th><th>סטטוס</th><th></th></tr></thead>
+            <thead><tr><th>#</th><th>לקוח</th><th>מפתח בחשבשבת</th><th>פריטים</th><th>סטטוס</th><th></th></tr></thead>
             <tbody id="hashBody"></tbody>
           </table>
         </div>
@@ -406,7 +406,7 @@
         <p class="muted small zone-sub">חסר בהן משהו, ולכן הן לא ייכנסו לקובץ ואי אפשר לסמן אותן כ"הקלדה ידנית". לוחצים "תקן", וההזמנה עוברת לבד לאדום.</p>
         <div class="table-wrap">
           <table class="orders hash-table">
-            <thead><tr><th>#</th><th>לקוח</th><th>מפתח בחשבשבת</th><th>פריטים</th><th>סה״כ לפני מע״מ</th><th>הבעיה</th><th></th></tr></thead>
+            <thead><tr><th>#</th><th>לקוח</th><th>מפתח בחשבשבת</th><th>פריטים</th><th>הבעיה</th><th></th></tr></thead>
             <tbody id="hashIssueBody"></tbody>
           </table>
         </div>
@@ -419,7 +419,7 @@
         </div>
         <div class="table-wrap">
           <table class="orders hash-table">
-            <thead><tr><th>#</th><th>לקוח</th><th>מפתח בחשבשבת</th><th>פריטים</th><th>סה״כ לפני מע״מ</th><th>נכנסה</th><th></th></tr></thead>
+            <thead><tr><th>#</th><th>לקוח</th><th>מפתח בחשבשבת</th><th>פריטים</th><th>נכנסה</th><th></th></tr></thead>
             <tbody id="hashDoneBody"></tbody>
           </table>
         </div>
@@ -442,7 +442,7 @@
     <input id="hfCustKey" dir="ltr" maxlength="15">
     <div id="hfLinesWrap" class="table-wrap">
       <table class="hf-table">
-        <thead><tr><th>מוצר</th><th>מפתח פריט בחשבשבת</th><th>כמות</th><th>מחיר ליחידה ₪</th></tr></thead>
+        <thead><tr><th>מוצר</th><th>מפתח פריט בחשבשבת</th><th>כמות</th></tr></thead>
         <tbody id="hfLines"></tbody>
       </table>
     </div>

@@ -872,13 +872,10 @@
       else if (ik.length > ITEM_KEY_MAX) out.push({ msg: `מפתח הפריט "${p.name}" ארוך מ-${ITEM_KEY_MAX} תווים`, fix: "item", id: p.product_id, name: p.name, key: ik });
       else if (dup.item.has(ik)) out.push({ msg: `המפתח ${ik} רשום אצלנו לכמה פריטים`, fix: "item", id: p.product_id, name: p.name, key: ik });
       if (!(Number(l.quantity) > 0)) out.push({ msg: `כמות לא תקינה ב"${p.name}"` });
-      if (!(Number(l.unit_price) > 0)) out.push({ msg: `חסר מחיר ל"${p.name}"` });
     });
     // אותה בעיה פעם אחת
     return out.filter((x, i) => out.findIndex(y => y.msg === x.msg) === i);
   }
-  const lineTotal = l => Number(l.quantity) * Number(l.unit_price || 0);
-  const orderNet = o => (o.order_lines || []).reduce((s, l) => s + lineTotal(l), 0);
   const money = n => new Intl.NumberFormat("he-IL", { style: "currency", currency: "ILS", minimumFractionDigits: 2 }).format(n || 0);
   const ddmmyyyy = v => { const d = new Date(v.length === 10 ? v + "T12:00:00" : v); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`; };
 
@@ -941,8 +938,7 @@
       return `<td class="num">${o.order_id}</td>
         <td class="cust"><strong>${esc(c.name)}</strong><small>${esc(o.adress || c.adress || "")}</small></td>
         <td class="hash-key${c.hash_key ? "" : " missing"}">${c.hash_key ? esc(custKey(c)) : "חסר"}</td>
-        <td class="items">${itemsText(o.order_lines)}</td>
-        <td class="num">${money(orderNet(o))}</td>`;
+        <td class="items">${itemsText(o.order_lines)}</td>`;
     };
     const changedChip = o => changed(o) ? `<span class="exp-changed" title="יוצא ${esc(fmtTime(o.hash_exported_at))}, נערך ${esc(fmtTime(o.edited_at))}. לעדכן ידנית בחשבשבת">שונתה אחרי הייצוא · לעדכן בחשבשבת</span>` : "";
     const manualBtn = o => `<button type="button" class="btn btn-sm" data-hmanual="${o.order_id}" title="הקלדתם את ההזמנה בחשבשבת בעצמכם? מסמנים והיא עוברת לירוק">✓ הקלדה ידנית</button>`;
@@ -967,17 +963,11 @@
     $("#hashTodoCount").textContent = `(${ready.length})`;
     $("#hashIssueCount").textContent = `(${issue.length})`;
     $("#hashDoneCount").textContent = `(${done.length})`;
-    const sum = list => list.reduce((s, o) => s + orderNet(o), 0);
-    $("#hashTodoSum").textContent = ready.length ? `לפני מע״מ ${money(sum(ready))}` : "";
-    $("#hashIssueSum").textContent = issue.length ? `לפני מע״מ ${money(sum(issue))}` : "";
-    $("#hashDoneSum").textContent = done.length ? `לפני מע״מ ${money(sum(done))}` : "";
     $("#hashDoc").textContent = ready.length ? `ייצא את התאריך הזה (${ready.length})` : "ייצא את התאריך הזה";
     $("#hashDoc").disabled = !ready.length;
     loadHashOverdue();
-    const net = sum(data);
-    $("#hashTotals").textContent = data.length
-      ? `כל היום: ${data.length} הזמנות · לפני מע״מ ${money(net)} · מע״מ ${VAT}% ${money(net * VAT / 100)} · כולל מע״מ ${money(net * (1 + VAT / 100))}`
-      : "";
+    // המחירים מנוהלים בחשבשבת בלבד (מחירון הלקוח שם), לכן אין כאן סכומים
+    $("#hashTotals").textContent = data.length ? `כל היום: ${data.length} הזמנות` : "";
   }
   // התראה באדום בוהק: הזמנות מימי אספקה שכבר עברו (לפני יום האספקה הבא) שעוד לא נכנסו לחשבשבת.
   // לחיצה על תאריך עוברת אליו. התאריך שמוצג עכשיו לא נספר (ההזמנות שלו כבר על המסך).
@@ -1018,13 +1008,12 @@
     await loadXlsx();
     const X = window.XLSX;
     const head = orders.map(o => {
-      const c = o.customers || {}, net = orderNet(o);
+      const c = o.customers || {};
       return {
         "מס׳ הזמנה שלנו (אסמכתא 2)": o.order_id, "סוג מסמך": `${docType() ?? "?"} - ${DOC_NAME}`,
         "מפתח לקוח": custKey(c), "שם לקוח": c.name || "", "כתובת": o.adress || c.adress || "", "טלפון": c.phone_number || "",
         "תאריך הזמנה": ddmmyyyy(o.order_date), "תאריך אספקה": o.delivery_date ? ddmmyyyy(o.delivery_date) : "",
-        "נהג": o.drivers?.name || "", "הערות": o.notes || "",
-        "סה״כ לפני מע״מ": +net.toFixed(2), [`מע״מ ${VAT}%`]: +(net * VAT / 100).toFixed(2), "סה״כ כולל מע״מ": +(net * (1 + VAT / 100)).toFixed(2)
+        "נהג": o.drivers?.name || "", "הערות": o.notes || ""
       };
     });
     const lines = [];
@@ -1032,7 +1021,7 @@
       "מס׳ הזמנה שלנו (אסמכתא 2)": o.order_id, "מפתח לקוח": custKey(o.customers), "שם לקוח": o.customers?.name || "",
       "תאריך אספקה": o.delivery_date ? ddmmyyyy(o.delivery_date) : "",
       "מפתח פריט": itemKey(l.product), "שם פריט": l.product?.name || "", "יחידה": l.product?.unit || "",
-      "כמות": Number(l.quantity), "מחיר ליחידה": Number(l.unit_price || 0), "סה״כ שורה": +lineTotal(l).toFixed(2)
+      "כמות": Number(l.quantity)
     })));
     const help = [
       ["איך מקלידים בחשבשבת"],
@@ -1056,11 +1045,12 @@
 
   /* ---------- קובץ קליטה IMOVEIN ---------- */
   // שורות 2 ומעלה בקובץ ה-PRM, לפי מפרט "ממשק קלט תנועות מלאי (מסמכים)". רוחב 0 = שדה שלא בשימוש.
+  // price ברוחב 0 = המחיר לא נשלח. חשבשבת לוקחת אותו ממחירון הלקוח
   const IMOVEIN_FIELDS = [
     ["custKey", 15, "t"], ["docNo", 0], ["docType", 2, "n"], ["custName", 50, "t"], ["address", 50, "t"], ["city", 0],
     ["ref", 9, "n"], ["refDate", 10, "t"], ["valDate", 10, "t"], ["agent", 0], ["store", 0], ["details", 50, "t"],
     ["srcStore", 0], ["srcAgent", 0], ["priceList", 0], ["discount", 0], ["vatPct", 0], ["copies", 0], ["cur", 0], ["rate", 0],
-    ["itemKey", 20, "t"], ["qty", 10, "q"], ["price", 10, "q"], ["lineCur", 0], ["lineDisc", 0], ["lineRate", 0],
+    ["itemKey", 20, "t"], ["qty", 10, "q"], ["price", 0], ["lineCur", 0], ["lineDisc", 0], ["lineRate", 0],
     ["itemName", 50, "t"], ["unit", 0], ["purchTax", 0], ["altKey", 0], ["commission", 0], ["packs", 0], ["vatFree", 0],
     ["phone", 30, "t"]
   ];
@@ -1122,7 +1112,7 @@
       if (b.length !== rec) throw new Error(`בדיקת הקובץ נכשלה: אורך שורה ${b.length} במקום ${rec}`);
       const chk = (k, want) => { const [p, w] = off(k); if (ascii(b, p, w) !== String(want)) throw new Error(`בדיקת הקובץ נכשלה בהזמנה ${o.order_id} (${k})`); };
       chk("ref", o.order_id); chk("docType", type);
-      chk("qty", Number(l.quantity).toFixed(3)); chk("price", Number(l.unit_price).toFixed(3));
+      chk("qty", Number(l.quantity).toFixed(3));
     }));
   }
 
@@ -1159,6 +1149,7 @@
       "1. מעתיקים את שני הקבצים IMOVEIN.DOC ו-IMOVEIN.PRM לתיקיית הקליטה במחשב של חשבשבת (מחליפים את הקודמים).",
       "2. בחשבשבת: ממשקים / קליטה ← קליטת תנועות מלאי (מסמכים).",
       "3. בוחרים את IMOVEIN.PRM מהתיקייה, מריצים בדיקה, ואז קליטה.",
+      "   המחירים לא בקובץ: חשבשבת משלימה אותם ממחירון הלקוח. בקליטה הראשונה בודקים שהמחיר במסמך נכון.",
       `4. ${orders.length === 1 ? "נוצר מסמך אחד" : `נוצרים ${orders.length} מסמכים`} מסוג "${DOC_NAME}" (${type}). מספר ההזמנה שלנו נמצא בשדה אסמכתא 2.`,
       "",
       "ההזמנות בקובץ: " + orders.map(o => o.order_id).join(", ")
@@ -1210,10 +1201,9 @@
       fname = "all_" + new Date().toISOString().slice(0, 10);
     }
     if (!ready.length) { toast(skipped ? `אין הצעות מוכנות: ${skipped} צריכות תיקון קודם (בכתום)` : "אין הזמנות שמחכות לחשבשבת", true); return; }
-    const sum = ready.reduce((t, o) => t + orderNet(o), 0);
-    if (!confirm(`להפיק ${ready.length === 1 ? "הצעת מחיר אחת" : ready.length + " הצעות מחיר"} לקליטה בחשבשבת (סוג ${type}, ${scope}, לפני מע״מ ${money(sum)})?\n\n`
+    if (!confirm(`להפיק ${ready.length === 1 ? "הצעת מחיר אחת" : ready.length + " הצעות מחיר"} לקליטה בחשבשבת (סוג ${type}, ${scope})?\nהמחירים לא בקובץ: חשבשבת משלימה אותם ממחירון הלקוח.\n\n`
       + (skipped ? `${skipped} הזמנות לא ייכנסו כי חסר בהן משהו (מתקנים בלשונית, בכתום).\n\n` : "")
-      + "ודא שכל הפרטים תקינים: לקוחות, מוצרים, כמויות ומחירים.\nאחרי ההפקה הן עוברות לירוק (כבר בחשבשבת).")) return;
+      + "ודא שכל הפרטים תקינים: לקוחות, מוצרים וכמויות.\nאחרי ההפקה הן עוברות לירוק (כבר בחשבשבת).")) return;
     try {
       const doc = cp1255(docText(ready, type));
       verifyDoc(ready, doc, type);
@@ -1268,12 +1258,11 @@
     $("#hfLines").innerHTML = lines.map(l => {
       const p = l.product || {}, ik = itemKey(p);
       const keyBad = !ik || ik.length > ITEM_KEY_MAX || dup.item.has(ik);
-      const qtyBad = !(Number(l.quantity) > 0), priceBad = !(Number(l.unit_price) > 0);
+      const qtyBad = !(Number(l.quantity) > 0);
       return `<tr data-line="${l.line_id}" data-pid="${p.product_id}">
         <td><strong>${esc(p.name)}</strong><small class="muted">${esc(p.unit || "")}</small></td>
         <td><input class="hf-key${keyBad ? " bad" : ""}" dir="ltr" maxlength="${ITEM_KEY_MAX}" value="${esc(ik)}" aria-label="מפתח פריט ${esc(p.name)}"></td>
         <td><input class="hf-qty${qtyBad ? " bad" : ""}" type="number" min="0.01" step="0.01" inputmode="decimal" value="${l.quantity ?? ""}" aria-label="כמות ${esc(p.name)}"></td>
-        <td><input class="hf-price${priceBad ? " bad" : ""}" type="number" min="0.01" step="0.01" inputmode="decimal" value="${l.unit_price ?? ""}" aria-label="מחיר ${esc(p.name)}"></td>
       </tr>`;
     }).join("");
     $("#hfFullEdit").hidden = !["ממתינה לאישור", "מאושרת", "בייצור"].includes(o.status);
@@ -1297,13 +1286,12 @@
     const rows = [...document.querySelectorAll("#hfLines tr")].map(tr => {
       const l = (o.order_lines || []).find(x => String(x.line_id) === tr.dataset.line) || {};
       return { tr, l, pid: Number(tr.dataset.pid), key: tr.querySelector(".hf-key").value.trim(),
-               qty: Number(tr.querySelector(".hf-qty").value), price: Number(tr.querySelector(".hf-price").value) };
+               qty: Number(tr.querySelector(".hf-qty").value) };
     });
     for (const r of rows) {
       const name = r.l.product?.name || "";
       if (!r.key || r.key.length > ITEM_KEY_MAX) return err(`מפתח הפריט "${name}": 1 עד ${ITEM_KEY_MAX} תווים`);
       if (!(r.qty > 0)) return err(`כמות לא תקינה ב"${name}"`);
-      if (!(r.price > 0)) return err(`מחיר לא תקין ב"${name}"`);
     }
     // אותו מפתח לשני פריטים שונים בתוך החלון
     const seen = new Map();
@@ -1332,8 +1320,8 @@
       }
       let linesChanged = 0;
       for (const r of rows) {
-        if (r.qty === Number(r.l.quantity) && r.price === Number(r.l.unit_price)) continue;
-        const { error } = await db.from("order_lines").update({ quantity: r.qty, unit_price: r.price }).eq("line_id", r.l.line_id);
+        if (r.qty === Number(r.l.quantity)) continue;
+        const { error } = await db.from("order_lines").update({ quantity: r.qty }).eq("line_id", r.l.line_id);
         if (error) return err("שמירת שורה נכשלה: " + error.message);
         linesChanged++;
       }
