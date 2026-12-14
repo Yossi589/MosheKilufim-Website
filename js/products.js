@@ -11,7 +11,6 @@ window.MK_PRODUCTS = [
   { id: "potato-red", pid: 2, name: "תפוח אדמה אדום", pack: "מארז 10 ק״ג", kg: 10, category: "תפוחי אדמה", desc: "תפוח אדמה אדום, מתאים לתבשילים, אפייה ותוספות.", image: "redpotteto.webp" },
   { id: "potato-sliced", pid: 5, name: "תפוח אדמה פרוס", pack: "מארז 10 ק״ג", kg: 10, category: "תפוחי אדמה", desc: "תפוח אדמה פרוס בחיתוך אחיד, מתאים לתנור, גרטן ומטבחים מוסדיים.", image: "prusotpotteto.webp" },
   { id: "potato-goulash", pid: 6, name: "תפוח אדמה גולש", pack: "מארז 10 ק״ג", kg: 10, category: "תפוחי אדמה", desc: "תפוח אדמה חתוך לגולש, מתאים לתבשילים ומנות חמות.", image: "gulashpotteto.webp" },
-  { id: "potato-homefries", pid: 7, name: "תפוח אדמה הום פרייז", pack: "מארז 10 ק״ג", kg: 10, category: "תפוחי אדמה", desc: "חיתוך הום פרייז, מוכן לטיגון או אפייה ולשימוש מהיר במטבח.", image: "homefries.webp" },
   { id: "potato-cubes", pid: 8, name: "תפוח אדמה קוביות קטנות 10/10", pack: "מארז 10 ק״ג", kg: 10, category: "תפוחי אדמה", desc: "קוביות תפוח אדמה קטנות בחיתוך 10/10, אחידות ומוכנות לבישול.", image: "kubiotpotteto.webp" },
   { id: "fries", pid: 9, name: "צ׳יפס", pack: "מארז 10 ק״ג", kg: 10, category: "תפוחי אדמה", desc: "תפוח אדמה חתוך לצ׳יפס, מתאים למטבחים מוסדיים, מסעדות וקייטרינג.", image: "fries.webp" },
   { id: "potato-parisienne", pid: 10, name: "תפוח אדמה פריזיאן", pack: "מארז 10 ק״ג", kg: 10, category: "תפוחי אדמה", desc: "תפוח אדמה פריזיאן, חיתוך עגול ומוכן לבישול או צלייה.", image: "farezian.webp" },

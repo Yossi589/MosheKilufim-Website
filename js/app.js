@@ -1003,10 +1003,12 @@
   /* ---------- קטלוג מהשרת ----------
      טבלת product בבסיס הנתונים היא המקור: שם, אריזה, משקל, קטגוריה, תיאור ושם קובץ התמונה.
      js/products.js נשאר כגיבוי — האתר מוצג ממנו מיד, ומתעדכן כשהתשובה מהשרת מגיעה (או נשאר כך אם אין חיבור).
-     התמונות עצמן נשארות בתיקיית img; בשרת נשמר רק שם הקובץ. */
+     התמונות עצמן נשארות בתיקיית img; בשרת נשמר רק שם הקובץ.
+     באתר מוצגים רק מוצרים פעילים שיש להם תמונה. שאר פריטי חשבשבת (שמות פנימיים) נשארים לממשק הניהול בלבד.
+     כדי להציג פריט באתר: לתת לו שם יפה, תיאור ושם קובץ תמונה בטבלת product. */
   function syncCatalogFromDb() {
     if (!DB) return;
-    DB.from("product").select("product_id,name,unit,category,kg,image,description").eq("is_active", true)
+    DB.from("product").select("product_id,name,unit,category,kg,image,description").eq("is_active", true).not("image", "is", null)
       .then(({ data, error }) => {
         if (error || !Array.isArray(data) || !data.length) return;
         const oldByPid = new Map(PRODUCTS.map(p => [p.pid, p]));
